@@ -1,9 +1,13 @@
 # Roomie database proposal
 
-Status: proposal only. This document does not create tables or change the Supabase project.
+Status: the identity/household foundation is implemented in `supabase/migrations/`; the remaining planning tables and integrations are still proposals.
 
 Project: `roomie-chore-planner`
 Project ref: `qxrxoqxlzmqcbladauqu`
+
+## Implemented first slice
+
+The first migrations create `profiles`, `households`, and `household_members`, enable RLS on all three, and add a `create_household` RPC. The RPC lets a signed-in user create a household and become its owner in one operation. Roommate invitations are intentionally deferred.
 
 ## Privacy model
 
@@ -50,6 +54,14 @@ Enable RLS on every application table in an exposed schema. The intended policy 
 | Calendar events | The member/household scope allowed by the plan | Server-side sync only after plan approval |
 
 Every `UPDATE` policy needs both a `USING` condition and a matching `WITH CHECK` condition so a user cannot move a row into another household. Membership checks must verify the current authenticated user and active membership; a generic `authenticated` role check by itself is not enough.
+
+## Data API grants
+
+This Supabase project uses opt-in exposure for new Data API objects. RLS alone is not enough: table grants decide whether a role can reach a table at all, while RLS decides which rows it can see.
+
+The foundation migration explicitly grants the signed-in `authenticated` role the minimum first-slice access it needs and grants the `create_household` function to `authenticated`. It does not add anonymous access or expose secret credentials to the browser. The server-only `service_role` grants are for future trusted backend work and must never be used in frontend code.
+
+When future tables are added, each migration should explicitly grant only the needed operations, enable RLS, and add policies in the same migration. Verify both layers after every schema change.
 
 ## Review checkpoint
 

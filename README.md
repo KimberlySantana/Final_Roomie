@@ -2,7 +2,7 @@
 
 Roomie is a BUS 4498 team-final web app concept for helping roommates create fair chore plans around preferences, availability, and past assignments.
 
-The current starter is a local React + TypeScript demo. It intentionally does **not** create Supabase tables, run SQL, deploy code, call an AI model, or create calendar events.
+The current starter is a local React + TypeScript app with a small Supabase backend foundation. It does not deploy code, call an AI model, or create calendar events.
 
 ## Run it locally
 
@@ -40,8 +40,18 @@ npm run preview
 - `src/App.tsx` — the first dashboard screen and demo interactions.
 - `src/index.css` — the visual style and responsive layout.
 - `src/lib/supabaseClient.ts` — a safe, optional Supabase client. The app stays in demo mode until local environment variables exist.
+- `src/components/BackendSetup.tsx` — small sign-up, sign-in, sign-out, and household-creation controls for testing the backend.
 - `.env.example` — a safe template showing which variable names the app will use.
-- `docs/database-design.md` — the proposed database and privacy design. It is documentation only; no tables have been created.
+- `supabase/migrations/` — version-controlled migrations for the first three backend tables and their RLS/grant hardening.
+- `docs/database-design.md` — the database and privacy design, including what is implemented now and what remains proposed.
+
+## Backend foundation
+
+The `roomie_backend` and `roomie_backend_hardening` migrations have been applied to Supabase project `qxrxoqxlzmqcbladauqu`. They create `profiles`, `households`, and `household_members`, enable RLS, and expose only the signed-in operations needed for the first test flow.
+
+Household creation goes through the `create_household` RPC. It creates the household and the caller's owner membership together. Invitations and additional chore tables are intentionally not included yet.
+
+To test the connection, configure `.env.local`, run the app, create or sign in to an account, and use the Backend connection card. If email confirmation is enabled in Supabase Auth, confirm the email before signing in.
 
 ## Suggested next steps
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { isSupabaseConfigured } from './lib/supabaseClient'
 import type { ChoreCard } from './types'
+import BackendSetup from './components/BackendSetup'
 
 const choreCards: ChoreCard[] = [
   {
@@ -163,6 +164,8 @@ function App() {
           </article>
         </section>
 
+        <BackendSetup />
+
         <section className="plan-section" id="chores">
           <div className="section-heading plan-heading">
             <div>
@@ -218,7 +221,7 @@ function App() {
 
         <footer className="app-footer">
           <span>{isSupabaseConfigured ? 'Supabase environment detected' : 'Local demo mode'}</span>
-          <span>Roomie BUS 4498 team final · No database writes yet</span>
+          <span>Roomie BUS 4498 team final · Core auth foundation</span>
         </footer>
       </main>
     </div>

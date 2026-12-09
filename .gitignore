@@ -11,6 +11,7 @@ coverage/
 
 # Supabase local development files
 .supabase/
+supabase/.temp/
 
 # Local documents that must stay on this computer
 AgentAIFinalDocuments/
