@@ -129,6 +129,14 @@ code { background: #f2eee9; border-radius: 4px; color: var(--purple-dark); font-
 .empty-result { color: var(--muted); font-size: 11px; margin: 0; }
 .household-result { align-items: center; border-bottom: 1px solid #f0ece7; display: flex; font-size: 12px; justify-content: space-between; padding: 9px 0; }
 .household-result span:last-child { color: #7f9b84; font-size: 10px; text-transform: capitalize; }
+.draft-test-panel { border-top: 1px solid var(--line); display: grid; gap: 8px; margin-top: 17px; padding-top: 17px; }
+.draft-test-panel > label, .draft-test-panel select, .date-input-row label { color: #706c73; font-size: 11px; font-weight: 600; }
+.draft-test-panel select { background: white; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; font-size: 12px; padding: 10px 11px; }
+.date-input-row { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.date-input-row label { display: grid; gap: 6px; }
+.date-input-row input { background: white; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; font-size: 11px; padding: 9px; width: 100%; }
+.checkbox-label { align-items: flex-start; display: flex; font-size: 10px !important; font-weight: 400 !important; gap: 7px; line-height: 1.35; }
+.checkbox-label input { accent-color: var(--purple); margin: 1px 0 0; }
 .backend-message { border-radius: 8px; font-size: 11px; margin: 17px 0 0; padding: 10px 12px; }
 .backend-message.success { background: #eaf4ed; color: #5e8068; }
 .backend-message.error { background: #fae9e5; color: #a4675c; }

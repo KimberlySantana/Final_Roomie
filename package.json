@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "skill:sync": "node scripts/sync-roomie-skill.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

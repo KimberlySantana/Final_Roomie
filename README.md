@@ -53,6 +53,27 @@ Household creation goes through the `create_household` RPC. It creates the house
 
 To test the connection, configure `.env.local`, run the app, create or sign in to an account, and use the Backend connection card. If email confirmation is enabled in Supabase Auth, confirm the email before signing in.
 
+## Server-side chore-plan foundation
+
+The planning migration in `supabase/migrations/20261209051226_roomie_planning_agent_foundation.sql` adds empty household-scoped storage for chores, availability, chore preferences, assignment history, draft plans, plan assignments, and `agent_runs`. It has not been applied by this setup step.
+
+`supabase/functions/generate-chore-plan/index.ts` is a non-deployed Edge Function foundation. It accepts only a household and date range, loads the bundled Skill on every request, records its SHA-256 hash in `agent_runs`, returns missing-input instructions when required data is absent, and writes only `draft` plans. It has no calendar or reminder code.
+
+The canonical Skill lives at `agent/skills/weekly-roommate-chore-scheduling/SKILL.md`. Keep the function bundle synchronized after editing it:
+
+```bash
+npm run skill:sync
+```
+
+Before a future deployment, set the AI provider secrets in Supabase—not in frontend environment files or Git:
+
+```bash
+supabase secrets set --remote=qxrxoqxlzmqcbladauqu OPENAI_API_KEY=your-key
+supabase secrets set --remote=qxrxoqxlzmqcbladauqu OPENAI_MODEL=your-model-name
+```
+
+Run those commands in your own terminal, or add the same names through Supabase Dashboard → Edge Functions → Secrets. Never paste the values into chat or commit them.
+
 ## Suggested next steps
 
 1. Agree on the household and membership rules as a team.

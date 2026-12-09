@@ -26,6 +26,10 @@ export default function BackendSetup() {
   const [password, setPassword] = useState('')
   const [householdInput, setHouseholdInput] = useState('')
   const [households, setHouseholds] = useState<HouseholdSummary[]>([])
+  const [selectedHouseholdId, setSelectedHouseholdId] = useState('')
+  const [weekStart, setWeekStart] = useState('')
+  const [weekEnd, setWeekEnd] = useState('')
+  const [historyConfirmedEmpty, setHistoryConfirmedEmpty] = useState(false)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [isBusy, setIsBusy] = useState(false)
@@ -67,7 +71,9 @@ export default function BackendSetup() {
       return
     }
 
-    setHouseholds((data ?? []) as HouseholdSummary[])
+    const nextHouseholds = (data ?? []) as HouseholdSummary[]
+    setHouseholds(nextHouseholds)
+    setSelectedHouseholdId((current) => current || nextHouseholds[0]?.household_id || '')
   }
 
   async function handleAuthSubmit(event: FormEvent<HTMLFormElement>) {
@@ -143,6 +149,37 @@ export default function BackendSetup() {
     setIsBusy(false)
   }
 
+  async function handleGenerateDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+
+    setIsBusy(true)
+    setMessage('')
+    setErrorMessage('')
+
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-chore-plan', {
+        body: {
+          household_id: selectedHouseholdId,
+          week_start: weekStart,
+          week_end: weekEnd,
+          history_confirmed_empty: historyConfirmedEmpty,
+        },
+      })
+
+      if (error) throw error
+      if (data?.status === 'needs_input') {
+        setMessage(`Before generating: ${(data.missing_inputs ?? []).join(' ')}`)
+      } else {
+        setMessage(`Draft created for review. Skill hash: ${data?.skill?.hash ?? 'recorded server-side'}`)
+      }
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
   return (
     <section className="backend-section" id="connection">
       <div className="section-heading backend-section-heading">
@@ -205,6 +242,33 @@ export default function BackendSetup() {
                   ))
                 )}
               </div>
+              <form className="draft-test-panel" onSubmit={handleGenerateDraft}>
+                <p className="eyebrow">Draft generator test</p>
+                <label htmlFor="plan-household">Household</label>
+                <select id="plan-household" value={selectedHouseholdId} onChange={(event) => setSelectedHouseholdId(event.target.value)} required>
+                  <option value="" disabled>Select a household</option>
+                  {households.map((household) => (
+                    <option key={household.household_id} value={household.household_id}>{householdName(household.households)}</option>
+                  ))}
+                </select>
+                <div className="date-input-row">
+                  <label>
+                    Week starts
+                    <input type="date" value={weekStart} onChange={(event) => setWeekStart(event.target.value)} required />
+                  </label>
+                  <label>
+                    Week ends
+                    <input type="date" value={weekEnd} onChange={(event) => setWeekEnd(event.target.value)} required />
+                  </label>
+                </div>
+                <label className="checkbox-label">
+                  <input type="checkbox" checked={historyConfirmedEmpty} onChange={(event) => setHistoryConfirmedEmpty(event.target.checked)} />
+                  Confirm there is no previous assignment history
+                </label>
+                <button className="secondary-button" type="submit" disabled={isBusy || households.length === 0}>
+                  {isBusy ? 'Checking inputs…' : 'Generate draft'} <span aria-hidden="true">→</span>
+                </button>
+              </form>
             </div>
           </div>
         ) : (
