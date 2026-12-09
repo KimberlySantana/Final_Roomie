@@ -1,0 +1,25 @@
+# Installed packages and build output
+node_modules/
+dist/
+coverage/
+
+# Local environment files and credentials
+.env
+.env.*
+!.env.example
+*.local
+
+# Supabase local development files
+.supabase/
+
+# Local documents that must stay on this computer
+AgentAIFinalDocuments/
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+
+# Local editor settings
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
