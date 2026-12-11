@@ -94,7 +94,7 @@ The safety flow is:
 3. An authorized member approves or rejects it.
 4. Only an approved plan may enter calendar synchronization.
 
-The current foundation stops at draft creation. There is no completed approval endpoint, calendar sync, reminder sender, or approved-plan write in the foundation.
+The planning migration defines a `review_plan` RPC for owner/admin approval or rejection, but that migration has not been applied to the hosted Supabase project. Therefore, the approval workflow is not yet deployed or usable in the live application. Calendar sync, reminder sending, and approved-plan writes also remain undeployed.
 
 ### Key decisions and reasons
 
@@ -175,7 +175,7 @@ Only secret names are listed here; no key or password belongs in this file.
 | Supabase Edge Functions | Server-side planning boundary | `OPENAI_API_KEY` and `OPENAI_MODEL` are intended to be stored in Supabase Edge Function Secrets. Their configuration is **not confirmed**. |
 | OpenAI API | Future model call from the Edge Function | Uses the server-side `OPENAI_API_KEY`; never expose it in frontend code or GitHub. |
 | Google Calendar | Future approved-plan event creation | OAuth refresh/access tokens must be server-side or encrypted server-side storage. Provider, secret names, and storage implementation are **not yet decided**. |
-| Supabase service role | Future trusted backend-only operations, if needed | The `service_role` credential must never be used in frontend code. Its storage/location is **not confirmed** and it is not present in the repository. |
+| Supabase service role | Trusted server-only writes from the future Edge Function for plans and agent-run audit records | The `SUPABASE_SERVICE_ROLE_KEY` must remain in Supabase's server environment and must never be used in frontend code. Its hosted configuration is **not confirmed** and it is not present in the repository. |
 
 User passwords are entered into Supabase Auth by the user and must not be copied into this handoff, committed, or pasted into chat.
 

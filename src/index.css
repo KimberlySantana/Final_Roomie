@@ -141,6 +141,19 @@ code { background: #f2eee9; border-radius: 4px; color: var(--purple-dark); font-
 .backend-message.success { background: #eaf4ed; color: #5e8068; }
 .backend-message.error { background: #fae9e5; color: #a4675c; }
 
+.staging-test-section { margin-top: 48px; }
+.staging-test-card { background: #fffaf2; border: 1px solid #ead8bf; border-radius: 15px; padding: 24px; }
+.staging-test-card > p { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0; max-width: 720px; }
+.staging-test-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.security-test-result-group { margin-top: 22px; }
+.security-test-table-wrap { overflow-x: auto; }
+.security-test-table { border-collapse: collapse; font-size: 11px; min-width: 610px; width: 100%; }
+.security-test-table th, .security-test-table td { border-bottom: 1px solid #eadfce; padding: 9px 8px; text-align: left; vertical-align: top; }
+.security-test-table th { color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.security-test-table td:nth-child(2) { width: 70px; }
+.security-test-ok { color: #66836d; }
+.security-test-error { color: #a4675c; max-width: 480px; overflow-wrap: anywhere; }
+
 .plan-heading { margin-top: 51px; }
 .week-controls { display: flex; gap: 7px; }
 .round-button { background: var(--paper); border: 1px solid var(--line); border-radius: 50%; color: var(--muted); height: 32px; width: 32px; }

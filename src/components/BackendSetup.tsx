@@ -20,10 +20,12 @@ function getErrorMessage(error: unknown) {
 
 export default function BackendSetup() {
   const [session, setSession] = useState<Session | null>(null)
-  const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up'>('sign-in')
+  const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up' | 'forgot-password' | 'reset-password'>('sign-in')
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [householdInput, setHouseholdInput] = useState('')
   const [households, setHouseholds] = useState<HouseholdSummary[]>([])
   const [selectedHouseholdId, setSelectedHouseholdId] = useState('')
@@ -34,18 +36,34 @@ export default function BackendSetup() {
   const [errorMessage, setErrorMessage] = useState('')
   const [isBusy, setIsBusy] = useState(false)
 
+  function isRecoveryUrl() {
+    const searchParams = new URLSearchParams(window.location.search)
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    return searchParams.get('reset-password') === '1' || hashParams.get('type') === 'recovery'
+  }
+
   useEffect(() => {
     if (!supabase) return
 
     let isMounted = true
 
     supabase.auth.getSession().then(({ data }) => {
-      if (isMounted) setSession(data.session)
+      if (!isMounted) return
+      setSession(data.session)
+      if (isRecoveryUrl()) {
+        setAuthMode('reset-password')
+        setMessage('Recovery link accepted. Choose a new password.')
+      }
     })
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
       if (!nextSession) setHouseholds([])
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('reset-password')
+        setMessage('Recovery link accepted. Choose a new password.')
+        setErrorMessage('')
+      }
     })
 
     return () => {
@@ -114,6 +132,59 @@ export default function BackendSetup() {
     }
   }
 
+  async function handlePasswordResetRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+
+    setIsBusy(true)
+    setMessage('')
+    setErrorMessage('')
+
+    try {
+      const redirectTo = `${window.location.origin}/?reset-password=1`
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
+      if (error) throw error
+      setMessage('If that email belongs to a Roomie account, a password-reset link is on its way.')
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+
+    if (newPassword.length < 6) {
+      setErrorMessage('Your new password must be at least 6 characters.')
+      return
+    }
+
+    if (newPassword !== confirmPassword) {
+      setErrorMessage('The new password and confirmation do not match.')
+      return
+    }
+
+    setIsBusy(true)
+    setMessage('')
+    setErrorMessage('')
+
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) throw error
+      setNewPassword('')
+      setConfirmPassword('')
+      setAuthMode('sign-in')
+      setMessage('Your password was updated successfully. You are signed in.')
+      window.history.replaceState({}, document.title, window.location.pathname)
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
   async function handleCreateHousehold(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
@@ -145,7 +216,10 @@ export default function BackendSetup() {
     setIsBusy(true)
     const { error } = await supabase.auth.signOut()
     if (error) setErrorMessage(error.message)
-    else setMessage('Signed out.')
+    else {
+      setAuthMode('sign-in')
+      setMessage('Signed out.')
+    }
     setIsBusy(false)
   }
 
@@ -200,6 +274,43 @@ export default function BackendSetup() {
             <p>
               Copy <code>.env.example</code> to <code>.env.local</code> and add the publishable key from Supabase Dashboard → Connect. The key stays local and is ignored by Git.
             </p>
+          </div>
+        ) : authMode === 'reset-password' ? (
+          <div className="auth-layout">
+            <div className="auth-copy">
+              <p className="eyebrow">Password recovery</p>
+              <h3>Choose a new password</h3>
+              <p>Your recovery link is active. Set a new password for your Roomie account.</p>
+            </div>
+            <form className="auth-form" onSubmit={handlePasswordUpdate}>
+              <label>
+                New password
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  placeholder="At least 6 characters"
+                  minLength={6}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <label>
+                Confirm new password
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="Enter it again"
+                  minLength={6}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <button className="primary-button" type="submit" disabled={isBusy}>
+                {isBusy ? 'Updating…' : 'Update password'}
+              </button>
+            </form>
           </div>
         ) : session ? (
           <div className="signed-in-layout">
@@ -275,41 +386,84 @@ export default function BackendSetup() {
           <div className="auth-layout">
             <div className="auth-copy">
               <p className="eyebrow">Private by default</p>
-              <h3>{authMode === 'sign-in' ? 'Sign in to test your household' : 'Create your Roomie account'}</h3>
+              <h3>{authMode === 'forgot-password' ? 'Reset your Roomie password' : authMode === 'sign-in' ? 'Sign in to test your household' : 'Create your Roomie account'}</h3>
               <p>
-                This connects the dashboard to Supabase Auth. No household data is visible until a signed-in user belongs to it.
+                {authMode === 'forgot-password'
+                  ? 'Enter your account email and we will send a secure password-reset link.'
+                  : 'This connects the dashboard to Supabase Auth. No household data is visible until a signed-in user belongs to it.'}
               </p>
-              <button
-                className="text-button auth-mode-button"
-                type="button"
-                onClick={() => {
-                  setAuthMode(authMode === 'sign-in' ? 'sign-up' : 'sign-in')
-                  setErrorMessage('')
-                  setMessage('')
-                }}
-              >
-                {authMode === 'sign-in' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
-              </button>
+              {authMode === 'forgot-password' ? (
+                <button
+                  className="text-button auth-mode-button"
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('sign-in')
+                    setErrorMessage('')
+                    setMessage('')
+                  }}
+                >
+                  Back to sign in
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="text-button auth-mode-button"
+                    type="button"
+                    onClick={() => {
+                      setAuthMode(authMode === 'sign-in' ? 'sign-up' : 'sign-in')
+                      setErrorMessage('')
+                      setMessage('')
+                    }}
+                  >
+                    {authMode === 'sign-in' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
+                  </button>
+                  {authMode === 'sign-in' && (
+                    <button
+                      className="text-button auth-mode-button"
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('forgot-password')
+                        setErrorMessage('')
+                        setMessage('')
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </>
+              )}
             </div>
-            <form className="auth-form" onSubmit={handleAuthSubmit}>
-              {authMode === 'sign-up' && (
+            {authMode === 'forgot-password' ? (
+              <form className="auth-form" onSubmit={handlePasswordResetRequest}>
+                <label>
+                  Email
+                  <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required />
+                </label>
+                <button className="primary-button" type="submit" disabled={isBusy}>
+                  {isBusy ? 'Sending…' : 'Send reset email'}
+                </button>
+              </form>
+            ) : (
+              <form className="auth-form" onSubmit={handleAuthSubmit}>
+                {authMode === 'sign-up' && (
                 <label>
                   Display name
                   <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Casey" maxLength={80} required />
                 </label>
-              )}
-              <label>
-                Email
-                <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required />
-              </label>
-              <label>
-                Password
-                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" minLength={6} autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'} required />
-              </label>
-              <button className="primary-button" type="submit" disabled={isBusy}>
-                {isBusy ? 'Working…' : authMode === 'sign-in' ? 'Sign in' : 'Create account'}
-              </button>
-            </form>
+                )}
+                <label>
+                  Email
+                  <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required />
+                </label>
+                <label>
+                  Password
+                  <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" minLength={6} autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'} required />
+                </label>
+                <button className="primary-button" type="submit" disabled={isBusy}>
+                  {isBusy ? 'Working…' : authMode === 'sign-in' ? 'Sign in' : 'Create account'}
+                </button>
+              </form>
+            )}
           </div>
         )}
 

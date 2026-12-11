@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { isSupabaseConfigured } from './lib/supabaseClient'
 import type { ChoreCard } from './types'
 import BackendSetup from './components/BackendSetup'
+import TemporaryStagingSecurityTest from './components/TemporaryStagingSecurityTest'
 
 const choreCards: ChoreCard[] = [
   {
@@ -165,6 +166,7 @@ function App() {
         </section>
 
         <BackendSetup />
+        <TemporaryStagingSecurityTest />
 
         <section className="plan-section" id="chores">
           <div className="section-heading plan-heading">

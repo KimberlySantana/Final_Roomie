@@ -20,9 +20,15 @@ The existing database only has identity and household membership. The planning m
 - `availability`: each roommate's weekday/time windows and timezone.
 - `chore_preferences`: each roommate's preference, weight, and notes for a chore.
 - `chore_assignments`: previous assignments and completion history.
-- `plans`: date range, Skill hash, model, and lifecycle status. Client-created plans can remain only `draft` or `pending_review`.
+- `plans`: date range, Skill hash, model, and lifecycle status. Plans are created and updated only by the trusted server workflow; clients can read them but cannot forge Skill hashes, model provenance, or status values.
 - `plan_assignments`: draft assignments with due dates, effort, and rationale.
-- `agent_runs`: request status, missing-input list, Skill hash, model, and safe input counts.
+- `agent_runs`: request status, missing-input list, Skill hash, model, and safe input counts. These audit rows are server-write-only.
+
+Household owners and admins manage shared chore definitions. Active members can manage their own availability and preferences. Only the plan creator or an active household owner/admin can insert, edit, or delete assignments while a plan is `draft` or `pending_review`; once a plan is approved or rejected, those assignment rows are locked by RLS. Deleting a plan is restricted while assignments or audit records still reference it.
+
+When a member leaves, their availability and preferences remain stored for audit purposes but are hidden from the household and excluded from the server-side planning snapshot. Historical chore assignments remain visible to active household members so fairness calculations can account for past work.
+
+The Edge Function uses the caller-scoped Supabase client for authorized reads and a separate server-only Supabase client for `agent_runs`, `plans`, and generated `plan_assignments` writes. The service-role credential must remain in Supabase's server environment and must never be sent to the browser.
 
 The function does not invent missing inputs. It returns `needs_input` when there are no chores, a roommate lacks availability or preferences, or the household has no assignment history and the caller has not explicitly confirmed that the history is empty. It also requires a household ID and date range in the request.
 
@@ -39,4 +45,4 @@ The function does not invent missing inputs. It returns `needs_input` when there
 
 The model receives only data authorized for the active household. Its structured output must be marked `DRAFT FOR REVIEW`, reference known chore/member IDs, and include assignments, rationales, workload totals, conflicts, and unassigned chores. The function validates those references and dates before writing `plans` and `plan_assignments`.
 
-There is no calendar provider, reminder sender, approval endpoint, or approved-plan write in this foundation.
+The migration includes a `review_plan` RPC. Only an active household owner or admin can approve or reject a draft/pending-review plan; direct client updates to plan metadata and status are not granted. There is still no calendar provider, reminder sender, or calendar-event write in this foundation.

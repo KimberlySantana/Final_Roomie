@@ -47,8 +47,8 @@ Enable RLS on every application table in an exposed schema. The intended policy 
 | --- | --- | --- |
 | Profiles | The user; limited household display fields for active housemates | The user for their own profile |
 | Households and members | Active members; membership details limited to the household | Owner/admin for membership changes; users can accept or leave according to the invite flow |
-| Chores, availability, preferences | Active members of the same household | Members for their own preferences/availability; admins for shared chore definitions |
-| Assignments and plans | Active members of the same household | The server-side planning workflow and explicit member edits, with ownership checks |
+| Chores, availability, preferences | Active members of the same household; former members' personal inputs are hidden | Members for their own preferences/availability; owners/admins for shared chore definitions |
+| Assignments and plans | Active members of the same household; historical assignments remain for fairness | Server-side plan creation and metadata; the plan creator or an active owner/admin may edit draft/pending-review assignments; owner/admin approval only |
 | Agent runs and household memory | Active household members for household-scoped items; owner only for private items | Server-side agent or an authorized member action |
 | Calendar connection metadata | The connection owner only | The connection owner through the server-side OAuth flow |
 | Calendar events | The member/household scope allowed by the plan | Server-side sync only after plan approval |
@@ -59,7 +59,9 @@ Every `UPDATE` policy needs both a `USING` condition and a matching `WITH CHECK`
 
 This Supabase project uses opt-in exposure for new Data API objects. RLS alone is not enough: table grants decide whether a role can reach a table at all, while RLS decides which rows it can see.
 
-The foundation migration explicitly grants the signed-in `authenticated` role the minimum first-slice access it needs and grants the `create_household` function to `authenticated`. It does not add anonymous access or expose secret credentials to the browser. The server-only `service_role` grants are for future trusted backend work and must never be used in frontend code.
+The foundation migration explicitly grants the signed-in `authenticated` role the minimum access it needs: reads for planning tables, personal input writes, admin-managed chore writes, and draft/pending-review assignment edits. It does not grant authenticated users direct writes to `plans` or `agent_runs`; those records are written by the trusted server workflow so Skill hashes, model provenance, and execution statuses cannot be forged. It does not add anonymous access or expose secret credentials to the browser. The server-only `service_role` grants must never be used in frontend code.
+
+Profile table access is column-limited for signed-in users to the fields needed by the app: `id`, `display_name`, and `timezone`. Internal timestamps are not exposed through the authenticated Data API.
 
 When future tables are added, each migration should explicitly grant only the needed operations, enable RLS, and add policies in the same migration. Verify both layers after every schema change.
 

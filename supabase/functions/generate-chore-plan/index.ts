@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
+import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -99,6 +100,18 @@ class RequestError extends Error {
     this.status = status
     this.code = code
   }
+}
+
+function getAdminClient(): SupabaseClient {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new RequestError(503, "server_database_not_configured", "The server database client is not configured.")
+  }
+
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
 }
 
 function json(data: unknown, status = 200) {
@@ -283,10 +296,11 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   const skill = await loadSkill()
   const model = Deno.env.get("OPENAI_MODEL")
-  const userId = ctx.userClaims?.sub
-  if (!userId) return json({ error: "unauthorized" }, 401)
+  const userId = ctx.userClaims?.id
+if (!userId) return json({ error: "unauthorized" }, 401)
 
   let runId: string | null = null
+  let adminSupabase: SupabaseClient | null = null
   try {
     const { data: membership, error: membershipError } = await ctx.supabase
       .from("household_members")
@@ -300,8 +314,10 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
     if (!membership) return json({ error: "forbidden", message: "You are not an active member of this household." }, 403)
 
     if (!model) throw new RequestError(503, "ai_not_configured", "OPENAI_MODEL is not configured in Supabase Secrets.")
+    const trustedSupabase = getAdminClient()
+    adminSupabase = trustedSupabase
 
-    const { data: run, error: runError } = await ctx.supabase
+    const { data: run, error: runError } = await trustedSupabase
       .from("agent_runs")
       .insert({
         household_id: householdId,
@@ -349,7 +365,7 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
     }
 
     if (missing.length > 0) {
-      await ctx.supabase.from("agent_runs").update({ status: "needs_input", missing_inputs: missing, input_summary: inputSummary, completed_at: new Date().toISOString() }).eq("id", runId)
+      await trustedSupabase.from("agent_runs").update({ status: "needs_input", missing_inputs: missing, input_summary: inputSummary, completed_at: new Date().toISOString() }).eq("id", runId)
       return json({ status: "needs_input", missing_inputs: missing, run_id: runId, skill: { name: skill.name, hash: skill.hash } }, 422)
     }
 
@@ -364,7 +380,7 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
     })
     validateDraftReferences(draft, chores, members, weekStart, weekEnd)
 
-    const { data: plan, error: planError } = await ctx.supabase
+    const { data: plan, error: planError } = await trustedSupabase
       .from("plans")
       .insert({ household_id: householdId, created_by: userId, week_start: weekStart, week_end: weekEnd, status: "draft", skill_name: skill.name, skill_hash: skill.hash, model })
       .select("id, household_id, week_start, week_end, status, skill_name, skill_hash, model, created_at")
@@ -383,17 +399,17 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
     }))
 
     if (planRows.length > 0) {
-      const { error: assignmentError } = await ctx.supabase.from("plan_assignments").insert(planRows)
+      const { error: assignmentError } = await trustedSupabase.from("plan_assignments").insert(planRows)
       if (assignmentError) throw assignmentError
     }
 
-    await ctx.supabase.from("agent_runs").update({ status: "succeeded", plan_id: plan.id, input_summary: inputSummary, completed_at: new Date().toISOString() }).eq("id", runId)
+    await trustedSupabase.from("agent_runs").update({ status: "succeeded", plan_id: plan.id, input_summary: inputSummary, completed_at: new Date().toISOString() }).eq("id", runId)
 
     return json({ status: "DRAFT FOR REVIEW", plan, draft, run_id: runId, skill: { name: skill.name, hash: skill.hash } })
   } catch (error) {
     const requestError = error instanceof RequestError ? error : null
-    if (runId) {
-      await ctx.supabase.from("agent_runs").update({ status: "failed", error_message: requestError?.message ?? "Unexpected generation error", completed_at: new Date().toISOString() }).eq("id", runId)
+    if (runId && adminSupabase) {
+      await adminSupabase.from("agent_runs").update({ status: "failed", error_message: requestError?.message ?? "Unexpected generation error", completed_at: new Date().toISOString() }).eq("id", runId)
     }
     if (requestError) return json({ error: requestError.code, message: requestError.message, run_id: runId, skill: { name: skill.name, hash: skill.hash } }, requestError.status)
     console.error("generate-chore-plan failed", error)
