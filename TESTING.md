@@ -1,0 +1,26 @@
+# Roomie Testing Log
+
+## Test 1: AI Chore Planning and Approval
+
+**Status:** PASSED
+
+### Steps tested
+1. Generated a new AI chore plan.
+2. Reviewed the suggested chore assignments.
+3. Edited the proposed schedule.
+4. Saved the updated draft.
+5. Verified that no potential conflict warnings remained.
+6. Approved the chore plan through the human approval checkpoint.
+7. Verified that the approved assignments appeared on the Chore Board.
+
+### Final assignments
+| Chore | Assigned to | Due date | Estimated effort |
+|---|---|---|---|
+| Take out trash (test) | Kimberly | December 17, 2026 | 10 minutes |
+| Kitchen reset | Kimberly | December 17, 2026 | 20 minutes |
+
+### Result
+The AI chore-planning workflow completed successfully. The plan was approved, and both assignments appeared on the household Chore Board.
+
+### Notes
+The AI-generated weekday explanation for the trash chore did not match the calendar date. December 17, 2026 is a Thursday, not Saturday.
