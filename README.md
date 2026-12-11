@@ -28,3 +28,9 @@ npm run lint
 npm run build
 npm run preview
 ```
+
+## Deploying to GitHub Pages
+
+The site is built and published by `.github/workflows/deploy.yml` on every push to
+`main`. GitHub Pages must serve the built `dist/` folder, not the source files, so in
+the repository's **Settings → Pages**, set **Source** to **GitHub Actions** (once).
