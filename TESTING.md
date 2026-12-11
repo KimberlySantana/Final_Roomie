@@ -25,6 +25,19 @@ The AI chore-planning workflow completed successfully. The plan was approved, an
 ### Notes
 The AI-generated weekday explanation for the trash chore did not match the calendar date. December 17, 2026 is a Thursday, not Saturday.
 
+## Test 3: Household Availability
+
+**Status:** PARTIALLY VERIFIED
+
+### Steps tested
+1. Opened the Household Availability page.
+2. Reviewed Kimberly's weekly availability.
+3. Refreshed the browser page.
+4. Verified that December 11 remained marked Unavailable.
+
+### Result
+The December 11 availability setting remained Unavailable after refreshing. Other weekly settings appeared unchanged but were not individually verified.
+
 ## Test 2: Chore Preferences
 
 **Status:** PASSED
