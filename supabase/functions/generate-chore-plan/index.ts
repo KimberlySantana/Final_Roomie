@@ -237,7 +237,11 @@ function validateDraftReferences(draft: DraftOutput, chores: Array<{ id: string 
       throw new RequestError(502, "invalid_model_reference", "The draft referenced a household member or chore outside the authorized input.")
     }
     if (!isDate(assignment.due_date) || assignment.due_date < weekStart || assignment.due_date > weekEnd) {
-      throw new RequestError(502, "invalid_model_date", "The draft contains an assignment outside the requested date range.")
+      throw new RequestError(
+        502,
+        "invalid_model_date",
+        `The draft contains an assignment due on ${String(assignment.due_date)}, outside the requested date range (${weekStart} through ${weekEnd}).`,
+      )
     }
     if (!Number.isInteger(assignment.effort_minutes) || assignment.effort_minutes < 1 || assignment.effort_minutes > 1440) {
       throw new RequestError(502, "invalid_model_effort", "The draft contains an invalid effort estimate.")
@@ -267,7 +271,7 @@ async function generateDraft(
     },
     body: JSON.stringify({
       model,
-      instructions: `${skill.text}\n\nRuntime requirements:\n- Output JSON matching the provided schema only.\n- The status must remain DRAFT FOR REVIEW.\n- Use only the supplied household IDs, chore IDs, dates, availability, preferences, and history.\n- Never invent missing facts.`,
+      instructions: `${skill.text}\n\nRuntime requirements:\n- Output JSON matching the provided schema only.\n- The status must remain DRAFT FOR REVIEW.\n- Use only the supplied household IDs, chore IDs, dates, availability, preferences, and history.\n- Every assignment due_date MUST be a real calendar date in YYYY-MM-DD format.\n- Every assignment due_date MUST fall within the requested date range, inclusive: on or after date_range.week_start and on or before date_range.week_end.\n- Do not schedule, suggest, or return any assignment before week_start or after week_end.\n- Before returning the JSON, check every assignment due_date against both date_range.week_start and date_range.week_end. If no valid date is available for a chore, put it in unassigned_chores instead of creating an out-of-range assignment.\n- Never invent missing facts.`,
       input: JSON.stringify(context),
       text: { format: { type: "json_schema", name: "roomie_chore_plan", strict: true, schema: draftSchema } },
     }),
@@ -312,6 +316,7 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   let runId: string | null = null
   let adminSupabase: SupabaseClient | null = null
+  let inputSummary: Record<string, number> | null = null
   try {
     const { data: membership, error: membershipError } = await ctx.supabase
       .from("household_members")
@@ -367,7 +372,7 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
     const assignments = queries[5].data ?? []
     const missing = missingInputs(members, chores, availability, preferences, assignments, historyConfirmedEmpty)
 
-    const inputSummary = {
+    inputSummary = {
       member_count: members.length,
       chore_count: chores.length,
       availability_count: availability.length,
@@ -420,7 +425,12 @@ const protectedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
   } catch (error) {
     const requestError = error instanceof RequestError ? error : null
     if (runId && adminSupabase) {
-      await adminSupabase.from("agent_runs").update({ status: "failed", error_message: requestError?.message ?? "Unexpected generation error", completed_at: new Date().toISOString() }).eq("id", runId)
+      await adminSupabase.from("agent_runs").update({
+        status: "failed",
+        error_message: requestError?.message ?? "Unexpected generation error",
+        ...(inputSummary ? { input_summary: inputSummary } : {}),
+        completed_at: new Date().toISOString(),
+      }).eq("id", runId)
     }
     if (requestError) return json({ error: requestError.code, message: requestError.message, run_id: runId, skill: { name: skill.name, hash: skill.hash } }, requestError.status)
     console.error("generate-chore-plan failed", error)
