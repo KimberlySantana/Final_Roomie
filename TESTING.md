@@ -88,3 +88,20 @@ The Chore Board correctly displayed the older completed assignment and the two n
 
 ### Result
 Roomie successfully updated the chore assignment from Open to Complete.
+
+## Edge Case Test 1: Assignment Outside Requested Date Range
+
+**Status:** VALIDATION PASSED — AI GENERATION ISSUE IDENTIFIED
+
+### Steps tested
+1. Opened AI Plan Review.
+2. Attempted to generate a new draft for December 11–17, 2026.
+3. Roomie attempted to create an assignment due December 10.
+4. The application rejected the draft because December 10 was outside the requested date range.
+5. Verified that the previously approved plan remained intact.
+
+### Result
+Roomie's date-range validation correctly blocked an assignment outside the requested week. However, the AI planner still attempted to generate an invalid date. This issue requires further investigation.
+
+### Safety observation
+The previously approved plan remained approved and its assignments remained on the Chore Board.
