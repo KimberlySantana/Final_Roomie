@@ -60,3 +60,18 @@ Verified schedule:
 
 ### Result
 The Kitchen reset preference remained saved after refreshing the page, confirming that the preference persisted.
+
+## Test 4: Chore Board
+
+**Status:** PASSED
+
+### Steps tested
+1. Opened the Chore Board.
+2. Reviewed all displayed chores.
+3. Verified the older December 10 trash chore was marked Complete.
+4. Verified the December 17 trash chore was marked Open.
+5. Verified the December 17 Kitchen reset chore was marked Open.
+6. Confirmed all three chores were assigned to Kimberly.
+
+### Result
+The Chore Board correctly displayed the older completed assignment and the two newly approved assignments.
