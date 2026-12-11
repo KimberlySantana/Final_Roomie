@@ -122,3 +122,20 @@ Both approved chores are scheduled on a day Kimberly is available. The applicati
 
 ### Remaining work
 A separate test is still needed to confirm that the AI planner rejects or avoids assigning chores on unavailable days.
+
+## Edge Case Test 3: Empty Chore Preferences
+
+**Status:** INPUT RESTRICTION VERIFIED
+
+### Steps tested
+1. Opened Chore Preferences.
+2. Confirmed Kitchen reset was set to Preferred.
+3. Changed Take out trash (test) from Preferred to Acceptable.
+4. Saved the preference change.
+5. Checked whether an empty or unspecified preference could be selected.
+
+### Result
+The application only offers three preference choices: Preferred, Acceptable, and Disliked. There is no empty or unspecified option.
+
+### Observation
+The application appears to require users to select one of the three available preferences for each chore.
