@@ -24,3 +24,17 @@ The AI chore-planning workflow completed successfully. The plan was approved, an
 
 ### Notes
 The AI-generated weekday explanation for the trash chore did not match the calendar date. December 17, 2026 is a Thursday, not Saturday.
+
+## Test 2: Chore Preferences
+
+**Status:** PASSED
+
+### Steps tested
+1. Opened the Chore Preferences page.
+2. Selected Preferred for Kitchen reset.
+3. Saved the preferences.
+4. Refreshed the browser page.
+5. Verified that Preferred remained selected.
+
+### Result
+The Kitchen reset preference remained saved after refreshing the page, confirming that the preference persisted.
