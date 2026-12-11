@@ -105,3 +105,20 @@ Roomie's date-range validation correctly blocked an assignment outside the reque
 
 ### Safety observation
 The previously approved plan remained approved and its assignments remained on the Chore Board.
+
+## Edge Case Test 2: Roommate Availability
+
+**Status:** PARTIALLY VERIFIED
+
+### Steps tested
+1. Reviewed Kimberly's weekly availability.
+2. Confirmed Thursday and Saturday are marked Available.
+3. Confirmed Monday, Tuesday, Wednesday, Friday, and Sunday are marked Unavailable.
+4. Reviewed the approved chore plan.
+5. Verified both December 17 assignments show Kimberly as available.
+
+### Result
+Both approved chores are scheduled on a day Kimberly is available. The application displays availability information correctly.
+
+### Remaining work
+A separate test is still needed to confirm that the AI planner rejects or avoids assigning chores on unavailable days.
