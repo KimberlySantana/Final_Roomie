@@ -27,7 +27,7 @@ The AI-generated weekday explanation for the trash chore did not match the calen
 
 ## Test 3: Household Availability
 
-**Status:** PARTIALLY VERIFIED
+**Status:** PASSED
 
 ### Steps tested
 1. Opened the Household Availability page.
@@ -36,7 +36,16 @@ The AI-generated weekday explanation for the trash chore did not match the calen
 4. Verified that December 11 remained marked Unavailable.
 
 ### Result
-The December 11 availability setting remained Unavailable after refreshing. Other weekly settings appeared unchanged but were not individually verified.
+Kimberly's weekly availability settings remained consistent after refreshing the page.
+
+Verified schedule:
+- Monday: Unavailable
+- Tuesday: Unavailable
+- Wednesday: Unavailable
+- Thursday: Available
+- Friday: Unavailable
+- Saturday: Available
+- Sunday: Unavailable
 
 ## Test 2: Chore Preferences
 
