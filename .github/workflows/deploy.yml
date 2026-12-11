@@ -25,6 +25,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # Public by design: the publishable key ships in the browser bundle and
+          # can only do what the database's row-level security allows.
+          # Repository variables with the same names override these defaults.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://rgyfypwxkdsybhppliiz.supabase.co' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Pokt1SGjtmxk_VcXm4cSjQ_Pm0cwacT' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

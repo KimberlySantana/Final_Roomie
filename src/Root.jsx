@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import App from './App.jsx'
+import { AuthScreen, HouseholdSetup, LoadingScreen } from './components/AuthScreen.jsx'
+import { supabase } from './lib/supabaseClient.js'
+import { addDays, buildLiveNotifications, createHousehold, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
+
+const householdStorageKey = 'roomie.activeHousehold'
+
+function LiveApp({ session, household: membership, onSignOut }) {
+  const userId = session.user.id
+  const householdId = membership.household_id
+  const asOfDate = toDateString(new Date())
+  const [data, setData] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [status, setStatus] = useState(null)
+  const [generation, setGeneration] = useState({ running: false })
+  const queue = useRef(Promise.resolve())
+
+  const reload = useCallback(async () => {
+    try {
+      setData(await loadHouseholdData(supabase, { householdId, userId, asOfDate }))
+      setLoadError('')
+    } catch (error) {
+      setLoadError(error.message)
+    }
+  }, [householdId, userId, asOfDate])
+
+  useEffect(() => { reload() }, [reload])
+
+  // Writes run one at a time; after each one the screen reloads from the
+  // database, so what you see is always what was saved.
+  const persist = useCallback((work) => {
+    queue.current = queue.current.then(async () => {
+      setStatus({ tone: 'saving', text: 'Saving…' })
+      try {
+        await work()
+        setStatus({ tone: 'saved', text: 'Saved' })
+      } catch (error) {
+        setStatus({ tone: 'error', text: error.message || 'Could not save that change.' })
+      }
+      await reload()
+    })
+  }, [reload])
+
+  const context = { householdId, userId, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+
+  const generate = useCallback(async (historyConfirmedEmpty = false) => {
+    setGeneration({ running: true })
+    const result = await generatePlan(supabase, { householdId, weekStart: asOfDate, weekEnd: addDays(asOfDate, 6), historyConfirmedEmpty })
+    setGeneration({ running: false, missing: result.missing, message: result.ok ? '' : result.message })
+    if (result.ok) await reload()
+  }, [householdId, asOfDate, reload])
+
+  if (loadError && !data) return <LoadingScreen text={`Could not load your household: ${loadError}`} />
+  if (!data) return <LoadingScreen />
+
+  const isAdmin = data.user.dbRole === 'owner' || data.user.dbRole === 'admin'
+  return <App
+    key={householdId}
+    user={data.user}
+    household={data.household}
+    chores={data.chores}
+    preferences={data.preferences}
+    availability={data.availability}
+    plan={data.plan}
+    asOfDate={asOfDate}
+    live={{
+      status,
+      onDismissStatus: () => setStatus(null),
+      isAdmin,
+      preferenceChores: data.preferenceChores,
+      notificationStorageKey: `roomie.readNotifications.${userId}.${householdId}`,
+      buildNotifications: buildLiveNotifications,
+      onSignOut,
+      onChoresChange: (previous, next) => persist(() => syncChores(supabase, context, previous, next)),
+      onPreferencesChange: (previous, next) => persist(() => syncPreferences(supabase, context, previous, next)),
+      onAvailabilityChange: (previous, next) => persist(() => syncAvailability(supabase, context, previous, next, data.availabilityRows)),
+      onPlanChange: (previous, next) => persist(() => syncPlan(supabase, previous, next)),
+      onGeneratePlan: generate,
+      generation,
+    }}
+  />
+}
+
+function SignedIn({ session, onSignOut }) {
+  const [memberships, setMemberships] = useState(null)
+  const [error, setError] = useState('')
+  const userId = session.user.id
+
+  const refresh = useCallback(async () => {
+    try {
+      setMemberships(await loadMemberships(supabase, userId))
+      setError('')
+    } catch (loadError) {
+      setError(loadError.message)
+    }
+  }, [userId])
+
+  useEffect(() => { refresh() }, [refresh])
+
+  if (error) return <LoadingScreen text={`Could not load your households: ${error}`} />
+  if (!memberships) return <LoadingScreen />
+  if (memberships.length === 0) {
+    return <HouseholdSetup
+      userEmail={session.user.email}
+      onSignOut={onSignOut}
+      onCreate={async (name) => { const created = await createHousehold(supabase, name); localStorage.setItem(householdStorageKey, created.id); await refresh() }}
+      onJoin={async (code) => { const id = await joinHousehold(supabase, code); localStorage.setItem(householdStorageKey, id); await refresh() }}
+    />
+  }
+  const savedId = localStorage.getItem(householdStorageKey)
+  const active = memberships.find((membership) => membership.household_id === savedId) || memberships[0]
+  return <LiveApp session={session} household={active} onSignOut={onSignOut} />
+}
+
+export default function Root() {
+  const [demo, setDemo] = useState(!supabase)
+  const [session, setSession] = useState(undefined)
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  if (demo) return <App demoExit={supabase ? () => setDemo(false) : null} />
+  if (session === undefined) return <LoadingScreen text="Starting Roomie…" />
+  if (!session) return <AuthScreen supabase={supabase} onExploreDemo={() => setDemo(true)} />
+  return <SignedIn key={session.user.id} session={session} onSignOut={() => supabase.auth.signOut()} />
+}

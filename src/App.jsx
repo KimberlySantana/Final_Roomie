@@ -6,7 +6,7 @@ import RoommateProfiles from './components/RoommateProfiles'
 import AvailabilityCalendar from './components/AvailabilityCalendar'
 import AIPlanReview from './components/AIPlanReview'
 import Notifications from './components/Notifications'
-import { createMockAiPlan, createMockNotifications, formatDueDate, getChoreSets, getHouseholdMetrics, getMember, getRoommateSummaries, isOverdue, mockAsOfDate, mockAvailability, mockChores, mockHousehold, mockPreferences, mockUser } from './data/mockData'
+import { createMockAiPlan, createMockNotifications, formatDueDate, getAvailabilityStatus, getChoreSets, getHouseholdMetrics, getMember, getRoommateSummaries, isOverdue, mockAsOfDate, mockAvailability, mockChores, mockHousehold, mockPreferences, mockUser } from './data/mockData'
 import './App.css'
 
 function ChoreRow({ chore, members, asOfDate, onNavigate }) {
@@ -17,7 +17,7 @@ function ChoreRow({ chore, members, asOfDate, onNavigate }) {
 }
 
 function HouseholdInfo({ household }) {
-  return <section className="household-strip" aria-label="Household information"><div className="household-summary"><span className="household-icon"><Icon name="home" size={19} /></span><div><p className="eyebrow">Household</p><h2>{household.name}</h2><span>{household.members.length} roommates</span></div></div><div className="member-summary"><p className="eyebrow">Members</p><div className="member-stack">{household.members.map((member) => <Avatar key={member.id} initials={member.initials} color={member.color} />)}</div><span>{household.members.map((member) => member.name).join(' · ')}</span></div></section>
+  return <section className="household-strip" aria-label="Household information"><div className="household-summary"><span className="household-icon"><Icon name="home" size={19} /></span><div><p className="eyebrow">Household</p><h2>{household.name}</h2><span>{household.members.length} roommates</span></div></div><div className="member-summary"><p className="eyebrow">Members</p><div className="member-stack">{household.members.map((member) => <Avatar key={member.id} initials={member.initials} color={member.color} />)}</div><span>{household.members.map((member) => member.name).join(' · ')}</span></div>{household.inviteCode && <div className="invite-summary"><p className="eyebrow">Invite roommates</p><strong className="invite-code">{household.inviteCode}</strong><span>Share this code so roommates can join</span></div>}</section>
 }
 
 function WeeklyProgress({ metrics }) {
@@ -32,22 +32,39 @@ function RoommateCompletionSummary({ summaries }) {
   return <section className="panel roommate-summary-panel"><div className="panel-heading"><div><p className="eyebrow">Shared effort</p><h2>Roommate completion</h2></div><Icon name="users" size={18} /></div><div className="summary-table"><div className="summary-row summary-head"><span>Roommate</span><span>Chores</span><span>Complete</span><span>Progress</span></div>{summaries.map((member) => <div className="summary-row" key={member.id}><span className="summary-person"><Avatar initials={member.initials} color={member.color} small /><strong>{member.name}</strong></span><span>{member.assignedChores}</span><span>{member.completedChores}</span><span className="summary-progress"><span className="completion-meter"><span style={{ width: `${member.completionPercentage}%` }} /></span><strong>{member.completionPercentage}%</strong></span></div>)}</div></section>
 }
 
-function SharedSchedule({ onNavigate }) {
-  return <section className="panel schedule-panel"><div className="panel-heading"><div><p className="eyebrow">Coming up</p><h2>Shared schedule</h2></div><button className="icon-button" onClick={() => onNavigate('availability')} aria-label="View full calendar"><Icon name="arrow" size={18} /></button></div><div className="schedule-card"><div className="schedule-date"><span>WED</span><strong>25</strong><small>OCT</small></div><div><strong>Everyone’s home</strong><p>A great night for a reset and shared dinner.</p></div><span className="schedule-dot" /></div><div className="schedule-card schedule-card-muted"><div className="schedule-date"><span>THU</span><strong>26</strong><small>OCT</small></div><div><strong>Jordan is out</strong><p>Available after 6:00 PM</p></div></div><button className="outline-button" onClick={() => onNavigate('availability')}>Open availability calendar <Icon name="arrow" size={15} /></button><div className="schedule-ai-callout"><span className="review-icon"><Icon name="sparkle" size={18} /></span><div><p className="eyebrow">A little help from Roomie</p><strong>Ready to make next week fairer?</strong><button className="text-button" onClick={() => onNavigate('ai-plan')}>Review with AI <Icon name="arrow" size={15} /></button></div></div></section>
+function ScheduleDay({ date, members, availability }) {
+  const day = new Date(`${date}T12:00:00`)
+  const away = members.filter((member) => getAvailabilityStatus(availability, member.id, date) === 'unavailable')
+  const unknown = members.filter((member) => getAvailabilityStatus(availability, member.id, date) === 'unspecified')
+  const title = away.length === 0 && unknown.length === 0 ? 'Everyone’s available' : away.length ? `${away.map((member) => member.name).join(', ')} ${away.length === 1 ? 'is' : 'are'} unavailable` : 'Availability not set for everyone'
+  const detail = away.length === 0 && unknown.length === 0 ? 'A great day for a reset and shared chores.' : unknown.length ? `No availability yet for ${unknown.map((member) => member.name).join(', ')}.` : 'Plan shared chores around their schedule.'
+  return <div className={`schedule-card ${away.length || unknown.length ? 'schedule-card-muted' : ''}`}><div className="schedule-date"><span>{day.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span><strong>{day.getDate()}</strong><small>{day.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></div><div><strong>{title}</strong><p>{detail}</p></div>{!away.length && !unknown.length && <span className="schedule-dot" />}</div>
 }
 
-function Dashboard({ onNavigate, user, household, chores, asOfDate }) {
+function nextDates(asOfDate, count) {
+  return Array.from({ length: count }, (_, index) => { const date = new Date(`${asOfDate}T12:00:00`); date.setDate(date.getDate() + index + 1); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` })
+}
+
+function SharedSchedule({ onNavigate, members, availability, asOfDate }) {
+  return <section className="panel schedule-panel"><div className="panel-heading"><div><p className="eyebrow">Coming up</p><h2>Shared schedule</h2></div><button className="icon-button" onClick={() => onNavigate('availability')} aria-label="View full calendar"><Icon name="arrow" size={18} /></button></div>{nextDates(asOfDate, 2).map((date) => <ScheduleDay key={date} date={date} members={members} availability={availability} />)}<button className="outline-button" onClick={() => onNavigate('availability')}>Open availability calendar <Icon name="arrow" size={15} /></button><div className="schedule-ai-callout"><span className="review-icon"><Icon name="sparkle" size={18} /></span><div><p className="eyebrow">A little help from Roomie</p><strong>Ready to make next week fairer?</strong><button className="text-button" onClick={() => onNavigate('ai-plan')}>Review with AI <Icon name="arrow" size={15} /></button></div></div></section>
+}
+
+function greetingFor(hour) {
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+}
+
+function Dashboard({ onNavigate, user, household, chores, availability, asOfDate, live }) {
   const metrics = getHouseholdMetrics(chores)
   const { upcoming, overdue } = getChoreSets(chores, asOfDate)
   const summaries = getRoommateSummaries(chores, household.members)
   const nextDeadline = upcoming.find((chore) => !chore.completed) || upcoming[0]
   return <div className="dashboard-page">
-    <PageHeader eyebrow="Tuesday, October 24, 2024" title={`Good morning, ${user.name}`} description={`Here’s what’s happening around ${household.name} today.`} action={{ label: 'Add a chore', icon: 'plus' }} onAction={() => onNavigate('chores')} />
-    <section className="welcome-card" aria-label="Household overview"><div className="welcome-content"><div className="welcome-kicker"><span className="mini-sparkle"><Icon name="sparkle" size={13} /></span> Your household at a glance</div><h2>Small routines,<br /><em>shared together.</em></h2><p>Everyone’s showing up this week. Keep the good rhythm going.</p><button className="light-button" onClick={() => onNavigate('chores')}>View chore board <Icon name="arrow" size={15} /></button></div><div className="welcome-art" aria-hidden="true"><div className="orb orb-one" /><div className="orb orb-two" /><div className="orb orb-three" /><div className="art-house"><span className="art-roof" /><span className="art-window window-one" /><span className="art-window window-two" /><span className="art-door" /></div><span className="art-sun"><Icon name="sun" size={24} /></span><span className="art-leaf leaf-one" /><span className="art-leaf leaf-two" /></div></section>
+    <PageHeader eyebrow={new Date(`${asOfDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} title={`${live ? greetingFor(new Date().getHours()) : 'Good morning'}, ${user.name}`} description={`Here’s what’s happening around ${household.name} today.`} action={{ label: 'Add a chore', icon: 'plus' }} onAction={() => onNavigate('chores')} />
+    <section className="welcome-card" aria-label="Household overview"><div className="welcome-content"><div className="welcome-kicker"><span className="mini-sparkle"><Icon name="sparkle" size={13} /></span> Your household at a glance</div><h2>Small routines,<br /><em>shared together.</em></h2><p>{metrics.assigned ? 'Everyone’s showing up this week. Keep the good rhythm going.' : 'Add your first chores, then let Roomie draft a fair plan.'}</p><button className="light-button" onClick={() => onNavigate('chores')}>View chore board <Icon name="arrow" size={15} /></button></div><div className="welcome-art" aria-hidden="true"><div className="orb orb-one" /><div className="orb orb-two" /><div className="orb orb-three" /><div className="art-house"><span className="art-roof" /><span className="art-window window-one" /><span className="art-window window-two" /><span className="art-door" /></div><span className="art-sun"><Icon name="sun" size={24} /></span><span className="art-leaf leaf-one" /><span className="art-leaf leaf-two" /></div></section>
     <HouseholdInfo household={household} />
     <section className="stat-grid" aria-label="Household stats"><div className="stat-card"><span className="stat-icon stat-icon-lilac"><Icon name="check" size={19} /></span><div><p>Chores completed</p><strong>{metrics.completed} / {metrics.assigned}</strong><span className="stat-detail">{metrics.completionPercentage}% this week</span></div></div><div className="stat-card"><span className="stat-icon stat-icon-peach"><Icon name="calendar" size={19} /></span><div><p>Next deadline</p><strong>{nextDeadline ? formatDueDate(nextDeadline.dueDate, asOfDate) : 'Clear'}</strong><span className="stat-detail">{nextDeadline?.title || 'No open chores'}</span></div></div><div className="stat-card"><span className="stat-icon stat-icon-mint"><Icon name="users" size={19} /></span><div><p>Household pulse</p><strong>{household.members.length} roommates</strong><span className="stat-detail">{metrics.remaining} chores remaining</span></div></div></section>
     <div className="content-grid"><section className="panel chore-panel"><div className="panel-heading"><div><p className="eyebrow">Keep things moving</p><h2>Upcoming chores</h2></div><button className="text-button" onClick={() => onNavigate('chores')}>See all <Icon name="arrow" size={15} /></button></div>{upcoming.length ? <div className="chore-list">{upcoming.map((chore) => <ChoreRow key={chore.id} chore={chore} members={household.members} asOfDate={asOfDate} onNavigate={onNavigate} />)}</div> : <p className="empty-state">No upcoming chores yet. Add one from the Chores page.</p>}</section><div className="dashboard-side-stack"><WeeklyProgress metrics={metrics} /><OverdueChores chores={overdue} members={household.members} asOfDate={asOfDate} onNavigate={onNavigate} /></div></div>
-    <div className="content-grid bottom-grid"><RoommateCompletionSummary summaries={summaries} /><SharedSchedule onNavigate={onNavigate} /></div>
+    <div className="content-grid bottom-grid"><RoommateCompletionSummary summaries={summaries} /><SharedSchedule onNavigate={onNavigate} members={household.members} availability={availability} asOfDate={asOfDate} /></div>
   </div>
 }
 
@@ -64,24 +81,59 @@ function PlaceholderPage({ page, onNavigate }) {
   return <div className="placeholder-page"><PageHeader eyebrow={content.eyebrow} title={content.title} description={content.description} /><div className="placeholder-card"><span className="placeholder-icon"><Icon name={content.icon} size={27} /></span><h2>{content.titleCard}</h2><p>{content.body}</p><div className="placeholder-actions"><button className="primary-button" onClick={() => onNavigate('dashboard')}>Back to dashboard</button><button className="text-button" onClick={() => onNavigate('dashboard')}>Explore the overview <Icon name="arrow" size={15} /></button></div></div></div>
 }
 
-function App({ user = mockUser, household = mockHousehold, chores = mockChores, preferences = mockPreferences, availability = mockAvailability, notifications = null, asOfDate = mockAsOfDate }) {
+function readStoredIds(key) {
+  if (!key) return new Set()
+  try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')) } catch { return new Set() }
+}
+
+function StatusBanner({ status, onDismiss, demoExit }) {
+  if (demoExit) return <div className="live-status live-status-demo"><Icon name="sparkle" size={15} /><span><strong>Demo mode.</strong> You’re exploring sample data; nothing is saved.</span><button type="button" className="text-button" onClick={demoExit}>Sign in to your household <Icon name="arrow" size={14} /></button></div>
+  if (!status) return null
+  return <div className={`live-status live-status-${status.tone}`} role={status.tone === 'error' ? 'alert' : 'status'}><Icon name={status.tone === 'error' ? 'bell' : 'check'} size={15} /><span>{status.text}</span>{status.tone !== 'saving' && <button type="button" className="icon-button" onClick={onDismiss} aria-label="Dismiss message"><Icon name="close" size={14} /></button>}</div>
+}
+
+// In demo mode App keeps everything in memory. In live mode (the `live` prop
+// from Root.jsx) each change is also handed to Supabase and the data props are
+// reloaded from the database afterwards.
+function App({ user = mockUser, household = mockHousehold, chores = mockChores, preferences = mockPreferences, availability = mockAvailability, plan = null, notifications = null, asOfDate = mockAsOfDate, live = null, demoExit = null }) {
   const getPageFromHash = () => {
     const hash = window.location.hash.slice(1)
     return navItems.some((item) => item.id === hash) ? hash : 'dashboard'
   }
+  const buildNotifications = live?.buildNotifications || createMockNotifications
   const [activePage, setActivePage] = useState(getPageFromHash)
   const [menuOpen, setMenuOpen] = useState(false)
   const [choreData, setChoreData] = useState(chores)
   const [preferenceData, setPreferenceData] = useState(preferences)
   const [availabilityData, setAvailabilityData] = useState(availability)
-  const [aiPlanData, setAiPlanData] = useState(() => createMockAiPlan({ chores, household, preferences, availability, asOfDate }))
-  const [notificationData, setNotificationData] = useState(() => notifications || createMockNotifications({ chores, household, asOfDate }))
+  const [aiPlanData, setAiPlanData] = useState(() => plan || createMockAiPlan({ chores, household, preferences, availability, asOfDate }))
+  const [notificationData, setNotificationData] = useState(() => notifications || buildNotifications({ chores, household, asOfDate, plan }))
   const unreadNotificationCount = notificationData.filter((notification) => !notification.read).length
-  useEffect(() => { if (notifications) { setNotificationData(notifications); return } setNotificationData((current) => { const readState = new Map(current.map((notification) => [notification.id, notification.read])); return createMockNotifications({ chores: choreData, household, asOfDate }).map((notification) => ({ ...notification, read: readState.has(notification.id) ? readState.get(notification.id) : notification.read })) }) }, [choreData, household, asOfDate, notifications])
-  useEffect(() => { setAiPlanData((current) => { let changed = false; const nextAssignments = current.assignments.filter((assignment) => choreData.some((chore) => chore.id === assignment.choreId)).map((assignment) => { const source = choreData.find((chore) => chore.id === assignment.choreId); const next = { ...assignment, title: source.title, description: source.description, difficulty: source.difficulty, estimatedEffort: source.estimatedEffort }; if (assignment.title !== next.title || assignment.description !== next.description || assignment.difficulty !== next.difficulty || assignment.estimatedEffort !== next.estimatedEffort) changed = true; return next }); if (nextAssignments.length !== current.assignments.length) changed = true; return changed ? { ...current, assignments: nextAssignments } : current }) }, [choreData])
+
+  // Live mode: fresh data from the database replaces local state.
+  useEffect(() => { setChoreData(chores) }, [chores])
+  useEffect(() => { setPreferenceData(preferences) }, [preferences])
+  useEffect(() => { setAvailabilityData(availability) }, [availability])
+  useEffect(() => { if (plan) setAiPlanData(plan) }, [plan])
+
+  useEffect(() => { if (notifications) { setNotificationData(notifications); return } setNotificationData((current) => { const stored = readStoredIds(live?.notificationStorageKey); const readState = new Map(current.map((notification) => [notification.id, notification.read])); return buildNotifications({ chores: choreData, household, asOfDate, plan: aiPlanData }).map((notification) => ({ ...notification, read: stored.has(notification.id) || (readState.has(notification.id) ? readState.get(notification.id) : notification.read) })) }) }, [choreData, household, asOfDate, notifications, aiPlanData, live?.notificationStorageKey])
+  useEffect(() => { if (live) return; setAiPlanData((current) => { let changed = false; const nextAssignments = current.assignments.filter((assignment) => choreData.some((chore) => chore.id === assignment.choreId)).map((assignment) => { const source = choreData.find((chore) => chore.id === assignment.choreId); const next = { ...assignment, title: source.title, description: source.description, difficulty: source.difficulty, estimatedEffort: source.estimatedEffort }; if (assignment.title !== next.title || assignment.description !== next.description || assignment.difficulty !== next.difficulty || assignment.estimatedEffort !== next.estimatedEffort) changed = true; return next }); if (nextAssignments.length !== current.assignments.length) changed = true; return changed ? { ...current, assignments: nextAssignments } : current }) }, [choreData, live])
   useEffect(() => { const handleHashChange = () => setActivePage(getPageFromHash()); window.addEventListener('hashchange', handleHashChange); if (!window.location.hash) window.history.replaceState({}, '', '#dashboard'); return () => window.removeEventListener('hashchange', handleHashChange) }, [])
   const navigate = (page) => { window.location.hash = page; setActivePage(page); setMenuOpen(false) }
-  return <div className="app-frame"><Sidebar activePage={activePage} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} household={household} currentUser={user} unreadCount={unreadNotificationCount} /><main className="main-content"><TopBar onMenu={() => setMenuOpen(true)} onNavigate={navigate} currentUser={user} unreadCount={unreadNotificationCount} /><div className="page-content">{activePage === 'dashboard' ? <Dashboard onNavigate={navigate} user={user} household={household} chores={choreData} asOfDate={asOfDate} /> : activePage === 'chores' ? <ChoreManagement chores={choreData} onChoresChange={setChoreData} household={household} asOfDate={asOfDate} /> : activePage === 'roommates' ? <RoommateProfiles household={household} chores={choreData} preferences={preferenceData} onPreferencesChange={setPreferenceData} asOfDate={asOfDate} /> : activePage === 'availability' ? <AvailabilityCalendar household={household} availability={availabilityData} onAvailabilityChange={setAvailabilityData} user={user} asOfDate={asOfDate} /> : activePage === 'ai-plan' ? <AIPlanReview plan={aiPlanData} onPlanChange={setAiPlanData} household={household} availability={availabilityData} /> : activePage === 'notifications' ? <Notifications notifications={notificationData} onNotificationsChange={setNotificationData} household={household} /> : <PlaceholderPage page={activePage} onNavigate={navigate} />}</div></main></div>
+
+  // Wrap a state setter so live mode also saves the change.
+  const persisted = (setter, current, save) => (update) => {
+    const next = typeof update === 'function' ? update(current) : update
+    setter(next)
+    if (save) save(current, next)
+  }
+  const updateChores = persisted(setChoreData, choreData, live?.onChoresChange)
+  const updatePreferences = persisted(setPreferenceData, preferenceData, live?.onPreferencesChange)
+  const updateAvailability = persisted(setAvailabilityData, availabilityData, live?.onAvailabilityChange)
+  const updatePlan = persisted(setAiPlanData, aiPlanData, live?.onPlanChange)
+  const updateNotifications = persisted(setNotificationData, notificationData, live?.notificationStorageKey ? (_previous, next) => { const stored = readStoredIds(live.notificationStorageKey); next.filter((notification) => notification.read).forEach((notification) => stored.add(notification.id)); localStorage.setItem(live.notificationStorageKey, JSON.stringify([...stored])) } : null)
+
+  return <div className="app-frame"><Sidebar activePage={activePage} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} household={household} currentUser={user} unreadCount={unreadNotificationCount} onSignOut={live?.onSignOut} /><main className="main-content"><TopBar onMenu={() => setMenuOpen(true)} onNavigate={navigate} currentUser={user} unreadCount={unreadNotificationCount} /><div className="page-content"><StatusBanner status={live?.status} onDismiss={live?.onDismissStatus} demoExit={demoExit} />{activePage === 'dashboard' ? <Dashboard onNavigate={navigate} user={user} household={household} chores={choreData} availability={availabilityData} asOfDate={asOfDate} live={live} /> : activePage === 'chores' ? <ChoreManagement chores={choreData} onChoresChange={updateChores} household={household} asOfDate={asOfDate} /> : activePage === 'roommates' ? <RoommateProfiles household={household} chores={choreData} preferenceChores={live?.preferenceChores} editableMemberId={live ? user.id : null} preferences={preferenceData} onPreferencesChange={updatePreferences} asOfDate={asOfDate} /> : activePage === 'availability' ? <AvailabilityCalendar household={household} availability={availabilityData} onAvailabilityChange={updateAvailability} user={user} asOfDate={asOfDate} weekly={Boolean(live)} /> : activePage === 'ai-plan' ? <AIPlanReview plan={aiPlanData} onPlanChange={updatePlan} household={household} availability={availabilityData} live={live} /> : activePage === 'notifications' ? <Notifications notifications={notificationData} onNotificationsChange={updateNotifications} household={household} /> : <PlaceholderPage page={activePage} onNavigate={navigate} />}</div></main></div>
 }
 
 export default App
