@@ -75,3 +75,16 @@ The Kitchen reset preference remained saved after refreshing the page, confirmin
 
 ### Result
 The Chore Board correctly displayed the older completed assignment and the two newly approved assignments.
+
+## Test 5: Completing a Chore
+
+**Status:** PASSED
+
+### Steps tested
+1. Opened the Chore Board.
+2. Located the December 17 Take out trash (test) assignment.
+3. Clicked Complete.
+4. Verified that the chore's status changed to Complete.
+
+### Result
+Roomie successfully updated the chore assignment from Open to Complete.
