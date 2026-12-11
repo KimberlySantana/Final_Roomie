@@ -40,6 +40,11 @@ sample data.
 - `generate-chore-plan` (Edge Function) drafts a weekly plan with the
   `weekly-roommate-chore-scheduling` Skill. It needs the `OPENAI_API_KEY` and
   `OPENAI_MODEL` Supabase secrets.
+- `send-roomie-email` prepares and sends chore assignment or approved schedule
+  emails through Resend. It requires `RESEND_API_KEY` in Supabase Edge Function
+  Secrets; optionally set `RESEND_FROM_EMAIL` after verifying a sending domain.
+  Until then it uses Resend's `onboarding@resend.dev` testing sender. Delivery
+  requires an explicit human approval in the UI and is deduplicated per source.
 - Drafts change nothing until a household owner or admin approves them; approval
   (`review_plan`) copies the draft's assignments onto the chore board.
 - Roommates join a household with its invite code (shown on the dashboard).
@@ -47,6 +52,9 @@ sample data.
   Weekday numbers use 0 = Sunday.
 - Only owners and admins can add or edit chores; anyone can edit their own
   preferences and availability and complete chores assigned to them.
+
+Apply the new email migration and deploy the `send-roomie-email` Edge Function
+before using email delivery. No real emails are sent by build or preview.
 
 ## Deploying to GitHub Pages
 

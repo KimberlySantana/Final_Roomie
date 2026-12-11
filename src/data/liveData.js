@@ -388,6 +388,16 @@ export async function generatePlan(supabase, { householdId, weekStart, weekEnd, 
   return { ok: false, message: body?.message || error.message || 'The AI planner could not create a draft.' }
 }
 
+export async function deliverRoomieEmail(supabase, payload) {
+  const { data, error } = await supabase.functions.invoke('send-roomie-email', { body: payload })
+  if (error) {
+    let message = error.message
+    try { message = (await error.context?.json())?.message || message } catch { /* keep invoke error */ }
+    throw new Error(message || 'Email delivery failed.')
+  }
+  return data
+}
+
 // ------------------------------------------------------- notifications ---
 
 export function buildLiveNotifications({ chores, household, asOfDate, plan }) {

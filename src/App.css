@@ -73,7 +73,39 @@
 @media (max-width: 680px) { .notifications-page .page-header .primary-button { width: 100%; }.notification-filter-bar { align-items: flex-start; flex-direction: column; gap: 4px; }.notification-filters { width: 100%; }.notification-filters button { flex: 1; justify-content: center; padding: 8px 7px; }.notification-filter-hint { padding: 3px 7px 7px; }.notification-row { gap: 9px; padding: 14px 12px; }.notification-type-icon { width: 31px; height: 31px; border-radius: 9px; }.notification-copy h2 { font-size: 12px; }.notification-copy p { font-size: 10px; }.notification-context { gap: 6px 10px; }.notification-actions { align-self: flex-start; }.mark-read-button { padding: 4px; font-size: 8px; }.read-label { padding: 4px 0; font-size: 8px; } }
 
 .notification-delivery-note { display: flex; align-items: center; gap: 8px; padding: 10px 13px; margin: -5px 0 15px; color: #806c98; background: #f8f3ff; border: 1px solid #eee5fa; border-radius: 9px; font-size: 10px; }.notification-delivery-note svg { flex: 0 0 auto; color: #795eaf; }.notification-delivery-note strong { margin-right: 3px; color: #674c9c; }
+.email-approval { margin-top: 16px; }.email-field { display: flex; flex-direction: column; gap: 7px; margin: 12px 0; color: #746b7b; font-size: 11px; font-weight: 700; }.email-field input:not([type=checkbox]), .email-field textarea { width: 100%; padding: 10px 11px; color: #4e4657; background: #fcfaf7; border: 1px solid #e8e1dc; border-radius: 9px; font: inherit; font-weight: 500; resize: vertical; }.email-field legend { padding: 0; }.email-field fieldset { border: 0; }.email-recipients { display: flex; flex-wrap: wrap; gap: 8px; }.email-recipients label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid #e8e1dc; border-radius: 8px; background: #fcfaf7; font-size: 10px; }.email-safety-note { color: #8e838e; font-size: 10px; }.email-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }.email-error,.email-success { font-size: 11px; }.email-error { color: #bd6655; }.email-success { color: #53916a; }
 @media (max-width: 680px) { .notification-delivery-note { align-items: flex-start; line-height: 1.45; } }
+
+.household-picker { position: relative; margin-bottom: 29px; }
+.household-picker .household-switcher { width: 100%; margin: 0; cursor: pointer; font: inherit; text-align: left; transition: border-color .18s ease, background .18s ease; }
+.household-picker .household-switcher:hover, .household-picker .household-switcher[aria-expanded="true"] { border-color: #d9cbed; background: #f8f5ff; }
+.household-picker .household-switcher:focus-visible { outline: 2px solid #8b72c3; outline-offset: 2px; }
+.household-picker .household-switcher > svg { flex: 0 0 auto; transition: transform .18s ease; }
+.household-picker .household-switcher[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.household-menu { position: absolute; z-index: 30; top: calc(100% + 7px); right: 0; left: 0; padding: 9px; border: 1px solid #e9e2ef; border-radius: 13px; background: #fffdfa; box-shadow: 0 14px 34px rgba(55, 42, 75, .16); }
+.household-menu-label { padding: 3px 8px 7px; margin: 0; color: #aaa0b1; font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.household-options { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow-y: auto; }
+.household-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 8px; color: #70677b; background: transparent; border: 0; border-radius: 8px; cursor: pointer; font: inherit; font-size: 11px; text-align: left; }
+.household-option:hover, .household-option-active { color: #604996; background: #f2edff; }
+.household-option svg { flex: 0 0 auto; }
+.household-join-link { display: flex; align-items: center; gap: 7px; width: 100%; padding: 10px 8px 5px; margin-top: 5px; color: #7356a9; background: transparent; border: 0; border-top: 1px solid #f0ebe5; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; text-align: left; }
+.household-join-link:hover, .household-cancel:hover { color: #563d88; }
+.household-join-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 3px 2px; margin-top: 5px; border-top: 1px solid #f0ebe5; }
+.household-join-form label { color: #786e80; font-size: 10px; font-weight: 700; }
+.household-join-form input { width: 100%; min-width: 0; padding: 9px 10px; color: #4e4657; background: #fcfaf7; border: 1px solid #e8e1dc; border-radius: 8px; font: inherit; font-size: 11px; }
+.household-join-form input:focus { border-color: #9a83cc; outline: 2px solid #eee8fb; }
+.household-join-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.household-join-actions .primary-button { min-height: 32px; padding: 0 13px; font-size: 10px; }
+.household-join-actions .primary-button:disabled { opacity: .58; cursor: wait; }
+.household-cancel { padding: 6px 0; color: #8e8494; background: transparent; border: 0; cursor: pointer; font: inherit; font-size: 10px; font-weight: 700; }
+.household-join-message { margin: 1px 0 0; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.household-join-message-error { color: #a04f3e; }
+.household-join-message-success { color: #4d7a5d; }
+.email-retry-note { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: 12px 0; color: #765d48; background: #fff7e9; border: 1px solid #f1e4cc; border-radius: 9px; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.email-retry-note strong { color: #69503b; }
+.email-retry-note-blocked { color: #995846; background: #fff0ea; border-color: #f2d8cf; }
+.email-failure-confirmation { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; margin: 12px 0; color: #6e5e4c; background: #fcf8ef; border: 1px solid #eee2cd; border-radius: 9px; font-size: 10px; line-height: 1.45; cursor: pointer; }
+.email-failure-confirmation input { flex: 0 0 auto; margin: 1px 0 0; accent-color: #765bb1; }
 
 /* Live (Supabase) mode: sign-in, household setup, save status, invite code, AI plan notices */
 .auth-page { display: grid; min-height: 100vh; padding: 24px; place-items: center; background: radial-gradient(circle at 20% 10%, #efe7ff 0, transparent 45%), radial-gradient(circle at 85% 90%, #ffeadf 0, transparent 40%), #fbf8f2; }

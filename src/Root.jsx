@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import App from './App.jsx'
 import { AuthScreen, HouseholdSetup, LoadingScreen } from './components/AuthScreen.jsx'
 import { supabase } from './lib/supabaseClient.js'
-import { addDays, buildLiveNotifications, createHousehold, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
+import { addDays, buildLiveNotifications, createHousehold, deliverRoomieEmail, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
 
 const householdStorageKey = 'roomie.activeHousehold'
 
-function LiveApp({ session, household: membership, onSignOut }) {
+function LiveApp({ session, household: membership, memberships, onSelectHousehold, onJoinHousehold, onSignOut }) {
   const userId = session.user.id
   const householdId = membership.household_id
   const asOfDate = toDateString(new Date())
@@ -68,6 +68,11 @@ function LiveApp({ session, household: membership, onSignOut }) {
       status,
       onDismissStatus: () => setStatus(null),
       isAdmin,
+      householdId,
+      householdMemberships: memberships,
+      onSelectHousehold,
+      onJoinHousehold,
+      deliverEmail: (payload) => deliverRoomieEmail(supabase, payload),
       preferenceChores: data.preferenceChores,
       notificationStorageKey: `roomie.readNotifications.${userId}.${householdId}`,
       buildNotifications: buildLiveNotifications,
@@ -84,15 +89,26 @@ function LiveApp({ session, household: membership, onSignOut }) {
 
 function SignedIn({ session, onSignOut }) {
   const [memberships, setMemberships] = useState(null)
+  const [activeHouseholdId, setActiveHouseholdId] = useState(() => localStorage.getItem(householdStorageKey) || '')
   const [error, setError] = useState('')
   const userId = session.user.id
 
   const refresh = useCallback(async () => {
     try {
-      setMemberships(await loadMemberships(supabase, userId))
+      const nextMemberships = await loadMemberships(supabase, userId)
+      setMemberships(nextMemberships)
       setError('')
+      const savedId = localStorage.getItem(householdStorageKey)
+      const selectedId = nextMemberships.some((membership) => membership.household_id === savedId)
+        ? savedId
+        : nextMemberships[0]?.household_id || ''
+      setActiveHouseholdId(selectedId)
+      if (selectedId) localStorage.setItem(householdStorageKey, selectedId)
+      else localStorage.removeItem(householdStorageKey)
+      return nextMemberships
     } catch (loadError) {
       setError(loadError.message)
+      return []
     }
   }, [userId])
 
@@ -108,9 +124,21 @@ function SignedIn({ session, onSignOut }) {
       onJoin={async (code) => { const id = await joinHousehold(supabase, code); localStorage.setItem(householdStorageKey, id); await refresh() }}
     />
   }
-  const savedId = localStorage.getItem(householdStorageKey)
-  const active = memberships.find((membership) => membership.household_id === savedId) || memberships[0]
-  return <LiveApp session={session} household={active} onSignOut={onSignOut} />
+  const active = memberships.find((membership) => membership.household_id === activeHouseholdId) || memberships[0]
+  const selectHousehold = (householdId) => {
+    if (!memberships.some((membership) => membership.household_id === householdId)) return
+    localStorage.setItem(householdStorageKey, householdId)
+    setActiveHouseholdId(householdId)
+  }
+  const joinAnotherHousehold = async (inviteCode) => {
+    const joinedHouseholdId = await joinHousehold(supabase, inviteCode)
+    const nextMemberships = await loadMemberships(supabase, userId)
+    const joined = nextMemberships.find((membership) => membership.household_id === joinedHouseholdId)
+    if (!joined) throw new Error('The invite was accepted, but the new household could not be loaded. Please refresh and try again.')
+    setMemberships(nextMemberships)
+    return joined.households.name
+  }
+  return <LiveApp key={active.household_id} session={session} household={active} memberships={memberships} onSelectHousehold={selectHousehold} onJoinHousehold={joinAnotherHousehold} onSignOut={onSignOut} />
 }
 
 export default function Root() {
