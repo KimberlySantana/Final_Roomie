@@ -17,6 +17,242 @@ Functions active with JWT verification. A static site response does not verify
 sign-in or the full browser workflow. The current migration status is recorded
 in the release section below.
 
+## Professor’s grading guide
+
+### Access the published application
+
+1. Open [Roomie on GitHub Pages](https://kimberlysantana.github.io/Final_Roomie/).
+   The public page returned HTTP 200 on 19 December 2026 UTC. This checks page
+   availability only. Signed-in grading access still needs to be confirmed.
+2. Select **Sign in** and enter the dedicated grading account credentials
+   provided privately by the team. Use the household selector in the sidebar
+   to choose **Grading House** if more than one household is listed.
+3. Use the navigation to open **Roommates**, **Availability Calendar**,
+   **Chores**, **AI Plan Review** and **Notifications**. The guide below uses
+   the designated test household. Do not edit a personal household or send
+   email during grading.
+4. For the voting and preferences checks, use a second dedicated member
+   account in a separate browser profile or private window. An owner or admin
+   must perform final plan approval. Ask the team for access if either account
+   or the test household is missing.
+
+### Team preparation before grading
+
+The repository does not confirm that grading accounts have been created or
+shared. The team still needs to complete these steps.
+
+- Create dedicated email/password test accounts with access to their
+  confirmation inboxes. Confirm each account if email confirmation is enabled.
+  Check that the Pages URL is allowed in Supabase Auth redirect settings.
+- Create **Grading House** with a dedicated owner account and invite the
+  dedicated member account. Confirm the owner role, active membership and
+  sign-in from the published site. Prepare availability, preferences and a
+  few test chores for the demonstrations below.
+- If testing household isolation, prepare a third dedicated account outside
+  Grading House. A separate fresh account without a household is useful for
+  testing first-time setup in a separate test household.
+- Share the account email addresses and passwords with the professor through
+  an institution-approved private channel or password manager. Never put
+  credentials, confirmation links or session tokens in this file, GitHub,
+  screenshots or public messages.
+
+The cases below are safe to demonstrate only in the designated test
+household. Creating drafts, votes and completions changes its records. Use
+today through the next six days for the planner’s window. For example, a run
+on 21 December 2026 covers 21–27 December. Adjust example due dates to the
+current window when grading. Stop before any **Send** action.
+
+The recorded results come from [TESTING.md](TESTING.md) and the
+[historical manual log](docs/testing-legacy.md). A passed automated check
+does not establish that the published signed-in workflow passed.
+
+### Five normal test cases
+
+#### 1. Household setup and starter chores
+
+**Prerequisites** A fresh dedicated account with no household, plus a second
+dedicated account for joining.
+
+**Test data** Household name **Grading Setup Test**. Select the **Clean kitchen
+counters** and **Take out trash and recycling** starter chores.
+
+**Steps**
+1. Sign in with the fresh account and create Grading Setup Test with those presets.
+2. Open Chores and inspect both entries.
+3. In a separate browser profile, sign in as the second account and join using
+   the invite code shown to the owner. Select the household in the sidebar.
+
+**Expected** The two chores have effort estimates and staggered due dates.
+They remain unassigned for Roomie until a human approves a plan. The member
+sees only the selected household’s data.
+
+**Actual** Starter-row and household response-shape tests passed in the
+testing guide. Full published signup, joining and switching still need the
+dedicated-account check.
+
+#### 2. Scheduling and availability
+
+**Prerequisites** An owner and active member in Grading House. Each can edit
+their own availability and preferences.
+
+**Test data** A weekly **Kitchen reset**, 30 minutes, due tomorrow. Both
+roommates mark tomorrow’s weekday Available and prefer the chore. Add the
+planning note “One roommate has exams later this week” if a tradeoff needs
+context.
+
+**Steps**
+1. Save each roommate’s availability and preference in their own session.
+2. As owner, open AI Plan Review and generate a draft.
+3. Inspect the assignee, due date, explanation and any clarification request.
+   Leave the draft unapproved for review.
+
+**Expected** The proposed date and assignee satisfy availability and capacity.
+Clear choices may use a Rule-based explanation. Competing choices can use an
+AI-assisted explanation or request missing information. The draft does not
+change the Chore Board until approved.
+
+**Actual** Scheduler and explanation tests passed with simulated decisions.
+The historical live test generated and approved two assignments, but one
+weekday explanation was incorrect. A fresh live provider run remains manual.
+
+#### 3. Weekly voting and final approval
+
+**Prerequisites** An owner, an active member and a pending draft from case 2.
+The assignee must also be available on another date in the planning window.
+
+**Test data** The current draft revision. The member first selects **Approve
+draft**, then **Request changes** with feedback “Please move Kitchen reset.”
+
+**Steps**
+1. In the member’s session, save the first vote and then update it with the
+   feedback. Inspect the voting progress.
+2. As owner, edit the assignment to another available date and save the
+   revision. Check that earlier votes are cleared.
+3. Review the new revision and approve it as owner. Open Chores.
+
+**Expected** Each member has one current vote per revision. Editing resets
+visible votes. Votes are advisory and only an owner or admin finalizes the
+plan. Approved assignments appear on the Chore Board.
+
+**Actual** The isolated voting SQL suite passed vote replacement, revision,
+stale-request, permission and approval checks. The multi-session published
+workflow remains a manual check.
+
+#### 4. Completion, availability and fairness history
+
+**Prerequisites** An assigned test chore and an active roommate who can
+complete it. For history, use the seeded test household.
+
+**Test data** A 30-minute hard chore due today, assigned to the member. Mark
+one weekday Available and another Unavailable. Use the 28-day completion
+summary.
+
+**Steps**
+1. Save availability and refresh the calendar.
+2. Complete the assigned chore as the member. Inspect its completion details
+   and the dashboard and roommate profile summaries.
+3. Review the workload history and, if appropriate, reopen the test chore to
+   inspect the history.
+
+**Expected** Availability persists. Completion records the acting user and
+   time. History retains assigned minutes, difficulty and prior work. The
+   rate counts due work in the last 28 days and excludes future and skipped
+   chores.
+
+**Actual** The historical log verified availability after refresh and a chore
+changing from Open to Complete. Fairness and accountability unit and isolated
+SQL tests passed, including actor, timestamp and reopening checks. Current
+published displays still need a manual check.
+
+#### 5. Reminder preview and approval
+
+**Prerequisites** An owner or admin and an upcoming or overdue assigned test
+chore with a dedicated test recipient.
+
+**Test data** **Kitchen reset**, due tomorrow. Subject **Reminder: Kitchen
+reset**. Message **Hi, your kitchen reset is due tomorrow. Thanks for helping!**
+
+**Steps**
+1. Open Notifications, select the test chore under Chore email reminders and
+   prepare the reminder.
+2. Review the recipient, subject and message. Edit the text and record approval
+   as the owner or admin if demonstrating approval.
+3. Stop before **Send approved reminder**. Reject the proposal if cleanup is
+   needed.
+
+**Expected** The preview shows the exact payload. An authorized human approves
+it, and editing requires fresh approval. No email is sent during this check.
+
+**Actual** Reminder-policy, approval-payload and isolated database permission
+tests passed. The authenticated preview and approval interface still needs a
+manual check. No Resend delivery was tested.
+
+### Three edge cases
+
+#### 1. No feasible schedule
+
+**Prerequisites** A test household with a due chore and no available window
+for any active member in the planning period.
+
+**Test data** **Bathroom cleanup**, 30 minutes, due tomorrow. Both members
+mark that weekday Unavailable and have no other available day in the window.
+
+**Steps**
+1. Save the test availability for both members.
+2. Generate a draft in AI Plan Review and inspect the clarification message.
+
+**Expected** Roomie requests specific availability or other missing input.
+It does not assign unavailable time or change an approved plan.
+
+**Actual** Scheduler tests passed for insufficient availability, capacity
+and strict dates. The older live log recorded a date-range rejection after
+an invalid AI proposal, with the prior plan intact. The current published
+clarification screen remains a manual check.
+
+#### 2. Stale revision and household access
+
+**Prerequisites** An owner and member in Grading House, plus a dedicated
+outsider account.
+
+**Test data** A pending draft open in both member and owner sessions. The
+owner changes an assignment after the member opens the draft.
+
+**Steps**
+1. Save a vote from the member’s older view after the owner saves the edit.
+2. Refresh and inspect the current revision and vote count.
+3. Sign in as the outsider and check the household selector and visible data.
+
+**Expected** A stale vote cannot change the new revision. The outsider
+cannot view or vote on Grading House. A fresh vote is possible for the active
+member.
+
+**Actual** The isolated voting and accountability SQL suites passed stale
+revision, cross-household and actor-permission checks. The multi-browser
+published scenario remains manual.
+
+#### 3. Changed or duplicate email
+
+**Prerequisites** An owner or admin, an approved test schedule or reminder
+proposal, and no authorization to send a real email.
+
+**Test data** Change the subject from **Reminder: Kitchen reset** to
+**Kitchen reset tomorrow** after approving the preview. Duplicate and
+uncertain-delivery states are covered by isolated test fixtures.
+
+**Steps**
+1. Prepare and approve the test preview, then edit its subject or message.
+2. Verify that the interface asks for approval again. Do not press Send.
+3. Review the recorded automated results for duplicate and uncertain
+   delivery. Do not create a real delivery to test these states.
+
+**Expected** Changed content requires fresh approval. A successful delivery
+cannot be duplicated, an uncertain delivery cannot be retried, and rejected
+proposals cannot be sent.
+
+**Actual** The approval-payload and reminder-policy tests and isolated
+reminder uniqueness checks passed. No real delivery or duplicate send was
+attempted. The published edit-and-reapprove flow remains manual.
+
 ## Local setup
 
 1. Install Node 22 and run `npm ci` from the repository root.
