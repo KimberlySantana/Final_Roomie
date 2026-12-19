@@ -18,6 +18,7 @@ const expected = {
   '20261218010000_weekly_voting_fairness.sql': '4738da98e3aa880ecb4c5957b168b614d3474f2feb7551dadb2d6de7ed723216',
   '20261218020000_ai_chore_assignment_mode.sql': 'ed5585df8ad9a392a753dadb440280fddf6ab6abb450d71cc67403aee1060bcb',
   '20261218030000_chore_accountability_reminders.sql': '938bfd815a084cdef48b2fe9aec124b22da4d55270b38dd65ec87521393978ea',
+  '20261218040000_profile_photos_private_storage.sql': '7cf2db25cdb020d760ae446efc050aa54c65e1d0c545cd4235a429466c26b35f',
 }
 const migrationDir = join(root, 'supabase/migrations')
 const snapshot = join(root, 'supabase/history/20261209051226_roomie_planning_agent_foundation.applied.sql')

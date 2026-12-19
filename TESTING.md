@@ -1,36 +1,62 @@
 # Roomie testing and readiness
 
-Review run on 19 December 2026 UTC. This review used local automated checks and
-read-only staging metadata. No household records were changed and no emails
-were sent. Earlier manual observations remain in the [historical log](docs/testing-legacy.md).
+Review run on 19 December 2026 UTC. Local checks passed and the single
+profile-photo migration was applied to Roomie Staging. The post-apply dry run
+was empty. No household records were changed and no emails were sent. Earlier
+manual observations remain in the [historical log](docs/testing-legacy.md).
+
+The staging bucket and policy definitions were checked through read-only
+metadata queries. The authenticated role has the required Storage and
+membership-helper grants without RLS bypass. Isolated SQL tests covered
+household, outsider, former-member and anonymous access. A direct helper call
+from the CLI's read-only query role was denied as expected for that role.
+Real Storage API upload, replacement, deletion and cross-household access
+still need verification with authorized test accounts.
+
+## Manual photo acceptance
+
+Use a designated test household with two active accounts and a third account
+outside that household. Upload a non-sensitive test image from the first
+account's profile, then verify the second account can see it and the third
+cannot. Replace and remove only the test photo. With the Storage API, confirm
+the second account cannot upload, replace or delete the first account's path,
+and an unauthenticated request cannot read the private object. Keep session
+tokens out of logs and screenshots.
 
 ## How to run
 
 From the repository root with Node 22 installed, run
 
-§§§sh
+```sh
 npm ci
 npm test
 npm run build
 npm run lint
 npm run benchmark:scheduling
-§§§
+```
 
 The JavaScript suite uses local fixtures and does not call OpenAI or Resend.
 For the SQL checks, use a fresh, disposable, unlinked local Supabase instance
 with all migrations applied. Run each of the following against its local
-Postgres connection only. Set §LOCAL_DATABASE_URL§ privately in your shell.
+Postgres connection only. Set `LOCAL_DATABASE_URL` privately in your shell.
 
-§§§sh
+```sh
 psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/weekly_voting_fairness.sql
 psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ai_chore_assignment_mode.sql
 psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chore_accountability_reminders.sql
-§§§
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_photos_private_storage.sql
+```
 
 The SQL files use transactions and roll back their fixtures. Never point these
 commands at shared staging or production. The review ran the SQL against an
-isolated PostgreSQL-compatible engine with a minimal Auth shim. A full local
-Supabase stack and hosted end-to-end tests are separate checks.
+isolated PostgreSQL-compatible engine with minimal Auth and Storage shims.
+The photo suite checks bucket settings, household visibility and ownership
+restrictions. A full local Supabase stack and hosted end-to-end tests are
+separate checks.
+The photo SQL test enables direct deletion only inside its rolled-back
+transaction on disposable metadata fixtures. Use the
+[Storage API](https://supabase.com/docs/guides/storage/management/delete-objects)
+for real file deletion and upload checks.
 
 ## Five normal cases
 

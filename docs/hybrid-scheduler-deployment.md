@@ -33,8 +33,8 @@ directory's new `supabase/config.toml`. Then run `supabase start` there. This
 initializes a separate local database from the staged migrations. Do not link
 the replay directory or run any remote command from it. The release review
 replayed all migrations in an isolated PostgreSQL engine and passed the voting,
-assignment and accountability SQL tests. A full Supabase Docker stack was not
-exercised in that review.
+assignment, accountability and private profile-photo SQL tests. A full Supabase
+Docker stack was not exercised in that review.
 
 ## Remote preflight
 
@@ -49,9 +49,10 @@ npm run build
 npm run lint
 ```
 
-Review the synchronized skill files. The dry run should list no pending
-migrations on Roomie Staging. Stop and review any unexpected migration before
-applying changes. Confirm a current backup and recovery plan with the project owner.
+Review the synchronized skill files. The 19 December photo migration was
+applied to Roomie Staging, and the post-apply dry run listed no pending
+migrations. Stop and review any unexpected migration before applying changes.
+Confirm a current backup and recovery plan with the project owner.
 The secret names `OPENAI_API_KEY` and `OPENAI_MODEL` were present at review time.
 Their values and model compatibility were not tested. Keep them in Supabase
 Secrets. No Resend deployment is needed for this scheduler change.

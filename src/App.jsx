@@ -10,7 +10,8 @@ import Notifications from './components/Notifications'
 import EmailApproval from './components/EmailApproval'
 import ChoreReminders from './components/ChoreReminders'
 import CompletionHistory from './components/CompletionHistory'
-import { completionRates, demoCompletionEvents } from './data/accountability'
+import { completionRateLabel, completionRates, demoCompletionEvents } from './data/accountability'
+import { planningRationale } from '../supabase/functions/generate-chore-plan/planningInsights.js'
 import {
   createMockAiPlan,
   createMockNotifications,
@@ -168,7 +169,7 @@ function RoommateCompletionSummary({ summaries }) {
       {summaries.map((member) => {
         const due = member.due ?? member.assignedChores ?? 0
         const completed = member.completed ?? member.completedChores ?? 0
-        const rate = member.rate ?? member.completionPercentage ?? 0
+        const rate = member.rate
 
         return <div className="summary-row" key={member.id}>
           <span className="summary-person">
@@ -179,9 +180,9 @@ function RoommateCompletionSummary({ summaries }) {
           <span>{completed}</span>
           <span className="summary-progress">
             <span className="completion-meter">
-              <span style={{ width: `${rate}%` }} />
+              <span style={{ width: `${rate ?? 0}%` }} />
             </span>
-            <strong>{rate}%</strong>
+            <strong>{completionRateLabel(rate)}</strong>
           </span>
         </div>
       })}
@@ -276,6 +277,7 @@ function DashboardAISuggestions({ plan, members, asOfDate, onNavigate }) {
     {assignments.length > 0 && <div className="ai-suggestion-list">
       {assignments.map((assignment) => {
         const member = getMember(assignment.assignedTo, members)
+        const rationale = planningRationale(assignment.explanation)
         return <article className="ai-suggestion-row" key={assignment.id}>
           <strong>{assignment.title}</strong>
           {assignment.description && <p>{assignment.description}</p>}
@@ -287,7 +289,7 @@ function DashboardAISuggestions({ plan, members, asOfDate, onNavigate }) {
               <span>Due {formatDueDate(assignment.dueDate, asOfDate)}</span>
             </>}
           </div>
-          {assignment.explanation && <small>{assignment.explanation}</small>}
+          {rationale.text && <small><b>{rationale.source}</b> {rationale.text}</small>}
         </article>
       })}
     </div>}

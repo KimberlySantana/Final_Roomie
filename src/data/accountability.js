@@ -24,6 +24,10 @@ export function completionRates(members, chores, today) {
   })
 }
 
+export function completionRateLabel(rate) {
+  return rate == null ? '—' : `${rate}%`
+}
+
 // Include completed occurrences even if the assignment was later removed.
 // Events are supplied newest first so a later reopening takes precedence.
 export function accountabilityAssignments(rows, events) {

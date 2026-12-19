@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Avatar, Icon, PageHeader } from './Shared'
 import FairnessHistory from './FairnessHistory'
 import CompletionHistory from './CompletionHistory'
-import { completionRates } from '../data/accountability'
+import { completionRateLabel, completionRates } from '../data/accountability'
 import { formatDueDate, getMemberChoreMetrics, getMember, isOverdue, normalizePreferences } from '../data/mockData'
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, validateProfilePhoto } from '../services/profilePhotos.js'
 
@@ -18,7 +18,7 @@ function getPreferenceForChore(preferences, choreId) {
 }
 
 function ProfileCard({ member, metrics, rate, selected, onSelect }) {
-  const completionPercentage = rate?.rate ?? metrics.completionPercentage
+  const completionPercentage = rate ? rate.rate : metrics.completionPercentage
 
   return (
     <button
@@ -38,7 +38,7 @@ function ProfileCard({ member, metrics, rate, selected, onSelect }) {
             ? `${rate.completed} of ${rate.due} due · 28 days`
             : `${metrics.completed.length} of ${metrics.assigned.length} complete`}
         </span>
-        <b>{completionPercentage == null ? '—' : `${completionPercentage}%`}</b>
+        <b>{completionRateLabel(completionPercentage)}</b>
       </div>
       <span className="profile-progress">
         <span style={{ width: `${completionPercentage || 0}%` }} />
@@ -336,9 +336,7 @@ export default function RoommateProfiles({
               <span>{selectedMember.role || 'Roommate'} · {selectedMember.status || 'Household member'}</span>
             </div>
             <span className="profile-detail-percent">
-              {selectedRate?.rate == null
-                ? `${metrics.completionPercentage}%`
-                : `${selectedRate.rate}%`}
+              {completionRateLabel(selectedRate ? selectedRate.rate : metrics.completionPercentage)}
               <small>{selectedRate ? '28-day completion' : 'complete'}</small>
             </span>
           </div>
