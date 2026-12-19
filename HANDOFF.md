@@ -404,3 +404,7 @@ See the [scheduler runbook](docs/hybrid-scheduler-deployment.md) and
 - A credential-pattern scan of the current files and Git history found no
   private-key or provider-secret matches. This scan cannot establish that
   every possible credential format is absent.
+  
+## Login App
+  Website username Login: roomietestdummy@gmail.com password: Roomietestdummypw14
+
