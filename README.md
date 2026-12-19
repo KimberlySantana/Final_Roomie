@@ -4,6 +4,9 @@ Roomie is a BUS 4498 team-final project: a roommate chore-management application
 designed to help roommates create fair chore schedules based on preferences,
 availability, and past chore assignments.
 
+See the [handoff](HANDOFF.md) for setup, deployment and safeguards, and the
+[testing guide](TESTING.md) for verification and remaining manual checks.
+
 ## Stack
 
 - React

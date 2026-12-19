@@ -31,7 +31,7 @@ milliseconds per iteration and vary by machine and load.
 | Special circumstances | 30 | 30 | 0.118 | 0.107 |
 | Missing availability | 0 | 0 | 0.009 | 0.009 |
 
-The reference made 150 stub calls and the hybrid policy made 60. These are
+The reference made 150 stub calls and the hybrid policy made 60, a 60% reduction. These are
 local stub invocations, with zero provider calls. Live token usage, provider
 latency and cost cannot be inferred from this benchmark.
 
@@ -50,6 +50,6 @@ current prices for the configured model. Set
 all input tokens use the standard input rate. These are estimates, not invoices.
 Keep pricing and provider credentials on the server.
 
-No new database migration is required. Release the updated frontend and
-redeploy `generate-chore-plan` together when approved. Existing scheduling,
+No new database migration is required for these refinements. The updated
+`generate-chore-plan` is deployed to Roomie Staging. Existing scheduling,
 approval and household migrations must already be installed.

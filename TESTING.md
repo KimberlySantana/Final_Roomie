@@ -1,141 +1,185 @@
-# Roomie Testing Log
+# Roomie testing and readiness
 
-## Test 1: AI Chore Planning and Approval
+Review run on 19 December 2026 UTC. This review used local automated checks and
+read-only staging metadata. No household records were changed and no emails
+were sent. Earlier manual observations remain in the [historical log](docs/testing-legacy.md).
 
-**Status:** PASSED
+## How to run
 
-### Steps tested
-1. Generated a new AI chore plan.
-2. Reviewed the suggested chore assignments.
-3. Edited the proposed schedule.
-4. Saved the updated draft.
-5. Verified that no potential conflict warnings remained.
-6. Approved the chore plan through the human approval checkpoint.
-7. Verified that the approved assignments appeared on the Chore Board.
+From the repository root with Node 22 installed, run
 
-### Final assignments
-| Chore | Assigned to | Due date | Estimated effort |
-|---|---|---|---|
-| Take out trash (test) | Kimberly | December 17, 2026 | 10 minutes |
-| Kitchen reset | Kimberly | December 17, 2026 | 20 minutes |
+§§§sh
+npm ci
+npm test
+npm run build
+npm run lint
+npm run benchmark:scheduling
+§§§
 
-### Result
-The AI chore-planning workflow completed successfully. The plan was approved, and both assignments appeared on the household Chore Board.
+The JavaScript suite uses local fixtures and does not call OpenAI or Resend.
+For the SQL checks, use a fresh, disposable, unlinked local Supabase instance
+with all migrations applied. Run each of the following against its local
+Postgres connection only. Set §LOCAL_DATABASE_URL§ privately in your shell.
 
-### Notes
-The AI-generated weekday explanation for the trash chore did not match the calendar date. December 17, 2026 is a Thursday, not Saturday.
+§§§sh
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/weekly_voting_fairness.sql
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ai_chore_assignment_mode.sql
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chore_accountability_reminders.sql
+§§§
 
-## Test 3: Household Availability
+The SQL files use transactions and roll back their fixtures. Never point these
+commands at shared staging or production. The review ran the SQL against an
+isolated PostgreSQL-compatible engine with a minimal Auth shim. A full local
+Supabase stack and hosted end-to-end tests are separate checks.
 
-**Status:** PASSED
+## Five normal cases
 
-### Steps tested
-1. Opened the Household Availability page.
-2. Reviewed Kimberly's weekly availability.
-3. Refreshed the browser page.
-4. Verified that December 11 remained marked Unavailable.
+### 1. Household setup and starter chores
 
-### Result
-Kimberly's weekly availability settings remained consistent after refreshing the page.
+**Inputs** A test household named Sunset House, with Kitchen and Trash starter
+chores selected. Use a separate test account for joining by invite code.
 
-Verified schedule:
-- Monday: Unavailable
-- Tuesday: Unavailable
-- Wednesday: Unavailable
-- Thursday: Available
-- Friday: Unavailable
-- Saturday: Available
-- Sunday: Unavailable
+**Steps** Create the household, select the two presets, then inspect the Chore
+Board. In a second session, join with the invite code and switch between
+households.
 
-## Test 2: Chore Preferences
+**Expected** The selected chores have dates and effort estimates and remain
+unassigned for Roomie. Joining and switching show only the selected household.
 
-**Status:** PASSED
+**Actual** The household response-shape and starter-row tests passed, including
+deduplication and the existing assignment schema. The real signup, invite and
+switching UI still needs a manual check with authorized test accounts.
 
-### Steps tested
-1. Opened the Chore Preferences page.
-2. Selected Preferred for Kitchen reset.
-3. Saved the preferences.
-4. Refreshed the browser page.
-5. Verified that Preferred remained selected.
+### 2. Rule-based and AI-assisted scheduling
 
-### Result
-The Kitchen reset preference remained saved after refreshing the page, confirming that the preference persisted.
+**Inputs** Two active roommates, a weekly 30-minute Kitchen chore, daily
+09:00–10:00 UTC availability and a 21–27 December 2026 planning window. First
+prefer the chore for one roommate and mark the other neutral. Then make both
+prefer it and supply a tradeoff.
 
-## Test 4: Chore Board
+**Steps** Generate a draft for each set of inputs. Review the source label,
+assignment, date and explanation. Check any weekday mentioned against the
+displayed date. Leave the draft unapproved until reviewed.
 
-**Status:** PASSED
+**Expected** The clear choice is rule-based. Competing preferences can use an
+AI-assisted candidate with a readable explanation. Both respect availability
+and remain drafts.
 
-### Steps tested
-1. Opened the Chore Board.
-2. Reviewed all displayed chores.
-3. Verified the older December 10 trash chore was marked Complete.
-4. Verified the December 17 trash chore was marked Open.
-5. Verified the December 17 Kitchen reset chore was marked Open.
-6. Confirmed all three chores were assigned to Kimberly.
+**Actual** Scheduler and planning-insight unit tests passed for clear choices,
+competing preferences, candidate validation and explanation cleanup. The
+candidate decision was simulated. A fresh authenticated provider run remains
+a manual check.
 
-### Result
-The Chore Board correctly displayed the older completed assignment and the two newly approved assignments.
+### 3. Weekly voting and final approval
 
-## Test 5: Completing a Chore
+**Inputs** An owner, an active member and a draft for 21–27 December 2026.
+The member changes an approve vote to request changes. The owner edits the
+assignment, then reviews the new revision.
 
-**Status:** PASSED
+**Steps** Cast and change the vote, edit the date, check voting progress,
+then approve the current revision as the owner.
 
-### Steps tested
-1. Opened the Chore Board.
-2. Located the December 17 Take out trash (test) assignment.
-3. Clicked Complete.
-4. Verified that the chore's status changed to Complete.
+**Expected** One current vote per member, a new revision clears visible votes,
+and only the owner or admin can finalize. Approved assignments appear on the
+Chore Board.
 
-### Result
-Roomie successfully updated the chore assignment from Open to Complete.
+**Actual** The isolated weekly voting SQL suite passed for vote replacement,
+revision changes, stale-request rejection, permissions and approval. The
+multi-browser UI and resulting live board still need a manual check.
 
-## Edge Case Test 1: Assignment Outside Requested Date Range
+### 4. Workload and completion accountability
 
-**Status:** VALIDATION PASSED — AI GENERATION ISSUE IDENTIFIED
+**Inputs** A 30-minute hard chore previously assigned to one roommate, plus
+completed, open, skipped and future assignments. Use the 28-day history window.
 
-### Steps tested
-1. Opened AI Plan Review.
-2. Attempted to generate a new draft for December 11–17, 2026.
-3. Roomie attempted to create an assignment due December 10.
-4. The application rejected the draft because December 10 was outside the requested date range.
-5. Verified that the previously approved plan remained intact.
+**Steps** Review workload history and completion rate on the dashboard and
+profile. Complete and reopen an assigned chore in an isolated test household.
 
-### Result
-Roomie's date-range validation correctly blocked an assignment outside the requested week. However, the AI planner still attempted to generate an invalid date. This issue requires further investigation.
+**Expected** History includes minutes, difficulty and prior assignees.
+Completion records the acting user and time. Skipped and future work do not
+inflate the due-window completion rate.
 
-### Safety observation
-The previously approved plan remained approved and its assignments remained on the Chore Board.
+**Actual** Fairness and accountability unit tests and isolated SQL tests passed,
+including actor/timestamp enforcement, reopening, history retention and legacy
+backfill. Verify the rendered dashboard and profile manually.
 
-## Edge Case Test 2: Roommate Availability
+### 5. Reminder preview and approval
 
-**Status:** PARTIALLY VERIFIED
+**Inputs** An assigned upcoming chore, its active roommate and a draft with a
+subject and friendly message. Use test addresses only in any authorized manual
+session.
 
-### Steps tested
-1. Reviewed Kimberly's weekly availability.
-2. Confirmed Thursday and Saturday are marked Available.
-3. Confirmed Monday, Tuesday, Wednesday, Friday, and Sunday are marked Unavailable.
-4. Reviewed the approved chore plan.
-5. Verified both December 17 assignments show Kimberly as available.
+**Steps** Prepare the reminder, inspect recipient, subject and message, edit the
+draft, and review it as an owner or admin. Stop before Send.
 
-### Result
-Both approved chores are scheduled on a day Kimberly is available. The application displays availability information correctly.
+**Expected** The preview is visible, edits require fresh approval, and a member
+cannot approve or send. No email is sent during this review.
 
-### Remaining work
-A separate test is still needed to confirm that the AI planner rejects or avoids assigning chores on unavailable days.
+**Actual** Reminder-policy, approval-hash and isolated database permission tests
+passed. The full authenticated preview and approval UI remains a manual check.
+No real Resend request was made.
 
-## Edge Case Test 3: Empty Chore Preferences
+## Three edge cases
 
-**Status:** INPUT RESTRICTION VERIFIED
+### 1. No feasible schedule
 
-### Steps tested
-1. Opened Chore Preferences.
-2. Confirmed Kitchen reset was set to Preferred.
-3. Changed Take out trash (test) from Preferred to Acceptable.
-4. Saved the preference change.
-5. Checked whether an empty or unspecified preference could be selected.
+**Inputs** A chore due in the requested week with no available window, or
+multiple chores whose combined minutes exceed the available capacity.
 
-### Result
-The application only offers three preference choices: Preferred, Acceptable, and Disliked. There is no empty or unspecified option.
+**Steps** Run the scheduler validation with those fixtures. Also try an
+invalid date or an assignment outside the requested range.
 
-### Observation
-The application appears to require users to select one of the three available preferences for each chore.
+**Expected** Return a specific clarification or reject the invalid assignment.
+No valid plan is silently invented and no unavailable time is assigned.
+
+**Actual** Scheduler tests passed for insufficient availability, joint capacity,
+strict dates and invalid proposals. No provider call is needed for impossible
+input. Manual confirmation of the clarification screen remains useful.
+
+### 2. Stale revision or unauthorized household
+
+**Inputs** A vote for an older revision, a nonmember requesting the plan, and
+an attempt to forge a completion actor.
+
+**Steps** In the isolated SQL tests, switch the simulated authenticated user,
+revise the plan and try the stale vote and cross-household actions.
+
+**Expected** Stale and unauthorized requests are rejected, other households'
+records stay hidden, and completion uses the authenticated actor.
+
+**Actual** The isolated voting and accountability SQL suites passed these
+permission and spoofing checks. No shared household was modified.
+
+### 3. Changed, duplicate or uncertain email
+
+**Inputs** An approved payload with a changed recipient, subject or message,
+a previously sent delivery, and a delivery still marked sending.
+
+**Steps** Run the approval-payload and reminder-policy tests. Check the isolated
+reminder uniqueness constraints. Do not invoke Resend.
+
+**Expected** Changed content requires approval again. Sent deliveries are
+deduplicated and uncertain deliveries cannot be retried. Rejected proposals
+cannot be sent.
+
+**Actual** The local approval, retry-policy and reminder tests passed, as did
+the isolated SQL reminder uniqueness checks. No provider delivery was tested.
+
+## Efficiency measurement
+
+The [benchmark](docs/scheduling-efficiency.md) ran six identical local scenarios,
+30 iterations per policy. The always-consult reference made 150 stub calls and
+the hybrid scheduler made 60, a 60% reduction in simulated calls. There were
+zero provider calls. This does not measure real token use, latency or costs.
+
+## Remaining manual checks
+
+- With authorized test accounts, verify signup confirmation, household joining
+  and switching, preference and availability persistence, and household isolation.
+- Generate a real draft for a test household, review explanations and voting,
+  approve as an owner or admin, and verify the Chore Board and completion history.
+- Review the reminder preview and approval flow without sending. A real delivery
+  test requires separate authorization and an approved recipient and sender.
+- Confirm the published Pages workflow and Supabase Auth redirect configuration
+  after the documentation release. Static HTTP success alone does not verify
+  authenticated browser behavior.
