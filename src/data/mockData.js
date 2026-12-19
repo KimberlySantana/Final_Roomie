@@ -50,14 +50,16 @@ export function getMember(memberId, members = mockMembers) {
 }
 
 export function isOverdue(chore, asOfDate = mockAsOfDate) {
-  return !chore.completed && chore.dueDate < asOfDate
+  return !chore.completed && !['skipped', 'released'].includes(chore.status) &&
+    (chore.status === 'missed' || chore.dueDate < asOfDate)
 }
 
 export function getChoreSets(chores = mockChores, asOfDate = mockAsOfDate) {
   const sorted = [...chores].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   return {
-    upcoming: sorted.filter((chore) => !isOverdue(chore, asOfDate)),
+    upcoming: sorted.filter((chore) => !chore.completed && !['skipped', 'released'].includes(chore.status) && !isOverdue(chore, asOfDate)),
     overdue: sorted.filter((chore) => isOverdue(chore, asOfDate)),
+    completed: sorted.filter((chore) => chore.completed).reverse(),
   }
 }
 
@@ -93,7 +95,7 @@ export function getMemberChoreMetrics(memberId, chores = mockChores, asOfDate = 
   const assigned = getMemberChores(memberId, chores)
   const completed = assigned.filter((chore) => chore.completed)
   const overdue = assigned.filter((chore) => isOverdue(chore, asOfDate))
-  const upcoming = assigned.filter((chore) => !chore.completed && !isOverdue(chore, asOfDate))
+  const upcoming = assigned.filter((chore) => !chore.completed && !['skipped', 'released'].includes(chore.status) && !isOverdue(chore, asOfDate))
   return {
     assigned,
     completed,
@@ -164,8 +166,23 @@ export function getPreferenceCategory(preferences = {}, choreId) {
 export function createMockAiPlan({ chores = mockChores, household = mockHousehold, preferences = mockPreferences, availability = mockAvailability, asOfDate = mockAsOfDate } = {}) {
   const weekDates = getWeekDates(asOfDate, 0)
   const dueDateOffsets = [3, 1, 5, 2, 4, 6]
-  const candidates = chores.filter((chore) => !chore.completed).slice(0, 6)
-  const assignments = candidates.map((chore, index) => {
+  const pending = chores.filter((chore) => chore.assignmentMode === 'ai' && !chore.assignedTo && weekDates.includes(chore.dueDate))
+  const unavailable = chores.filter((chore) => chore.assignmentMode === 'ai' && !chore.assignedTo && !weekDates.includes(chore.dueDate))
+    .map((chore) => `${chore.title} is outside this planning week.`)
+  const requestedAssignments = pending.flatMap((chore) => {
+    const available = household.members.filter((member) => getAvailabilityStatus(availability, member.id, chore.dueDate) === 'available')
+    if (!available.length) { unavailable.push(`Add availability for ${chore.title} on its due date.`); return [] }
+    const rank = { preferred: 0, acceptable: 1, disliked: 2 }
+    available.sort((a, b) => rank[getPreferenceCategory(preferences[a.id], chore.id)] - rank[getPreferenceCategory(preferences[b.id], chore.id)])
+    const member = available[0]
+    return [{ id: `demo-assignment-${chore.id}`, choreId: chore.id, title: chore.title,
+      description: chore.description, assignedTo: member.id, originalAssignedTo: member.id,
+      dueDate: chore.dueDate, originalDueDate: chore.dueDate, difficulty: chore.difficulty,
+      estimatedEffort: chore.estimatedEffort, conflict: false, manuallyModified: false, requiresAvailability: true,
+      explanation: `${member.name} has recorded availability on the requested due date.` }]
+  })
+  const candidates = chores.filter((chore) => !chore.completed && chore.assignedTo).slice(0, 6)
+  const existingAssignments = candidates.map((chore, index) => {
     const assignedTo = chore.assignedTo || household.members[index % household.members.length]?.id
     const dueDate = weekDates[dueDateOffsets[index % dueDateOffsets.length]]
     const member = getMember(assignedTo, household.members)
@@ -197,13 +214,14 @@ export function createMockAiPlan({ chores = mockChores, household = mockHousehol
     status: 'pending',
     weekStart: weekDates[0],
     weekEnd: weekDates[weekDates.length - 1],
-    assignments,
+    assignments: [...requestedAssignments, ...existingAssignments],
+    unavailableChores: unavailable,
     rejectionReason: '',
   }
 }
 
 export function createMockNotifications({ chores = mockChores, household = mockHousehold, asOfDate = mockAsOfDate } = {}) {
-  const { upcoming, overdue } = getChoreSets(chores, asOfDate)
+  const { upcoming, overdue } = getChoreSets(chores.filter((chore) => chore.assignedTo), asOfDate)
   const notifications = []
   upcoming.filter((chore) => !chore.completed).slice(0, 3).forEach((chore) => {
     const member = getMember(chore.assignedTo, household.members)

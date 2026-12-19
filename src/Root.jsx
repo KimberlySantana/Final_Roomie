@@ -2,19 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import App from './App.jsx'
 import { AuthScreen, HouseholdSetup, LoadingScreen } from './components/AuthScreen.jsx'
 import { supabase } from './lib/supabaseClient.js'
-import { addDays, buildLiveNotifications, createHousehold, deliverRoomieEmail, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
+import { addDays, addStarterChores, buildLiveNotifications, castPlanVote, createHousehold, deliverRoomieEmail, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, loadReminderProposals, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
 
 const householdStorageKey = 'roomie.activeHousehold'
 
-function LiveApp({ session, household: membership, memberships, onSelectHousehold, onJoinHousehold, onSignOut }) {
+function LiveApp({ session, household: membership, memberships, onSelectHousehold, onJoinHousehold, onSignOut, initialNotice }) {
   const userId = session.user.id
   const householdId = membership.household_id
   const asOfDate = toDateString(new Date())
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState('')
-  const [status, setStatus] = useState(null)
+  const [status, setStatus] = useState(initialNotice)
   const [generation, setGeneration] = useState({ running: false })
   const queue = useRef(Promise.resolve())
+  const loadReminders = useCallback(() => loadReminderProposals(supabase, householdId), [householdId])
 
   const reload = useCallback(async () => {
     try {
@@ -42,14 +43,33 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
     })
   }, [reload])
 
-  const context = { householdId, userId, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+  const context = { householdId, userId, aiAssignmentAvailable: data?.aiAssignmentAvailable, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
 
-  const generate = useCallback(async (historyConfirmedEmpty = false) => {
+  const generate = useCallback(async (historyConfirmedEmpty = false, planning = {}) => {
     setGeneration({ running: true })
-    const result = await generatePlan(supabase, { householdId, weekStart: asOfDate, weekEnd: addDays(asOfDate, 6), historyConfirmedEmpty })
-    setGeneration({ running: false, missing: result.missing, message: result.ok ? '' : result.message })
+    const result = await generatePlan(supabase, { householdId, weekStart: asOfDate, weekEnd: addDays(asOfDate, 6), historyConfirmedEmpty, ...planning })
+    setGeneration({ running: false, missing: result.missing, fields: result.fields, message: result.ok ? '' : result.message })
     if (result.ok) await reload()
   }, [householdId, asOfDate, reload])
+
+  const refreshPlan = useCallback(async (plan) => {
+    const { data: latest, error } = await supabase.from('plans').select('id, revision, status')
+      .eq('household_id', householdId).order('created_at', { ascending: false }).limit(1)
+    if (error || !latest?.[0]) return
+    if (latest[0].id !== plan.id || latest[0].revision !== plan.revision ||
+      (latest[0].status === 'approved' ? 'approved' : latest[0].status === 'rejected' ? 'rejected' : 'pending') !== plan.status) {
+      await reload()
+      return
+    }
+    const { data: votes, error: voteError } = await supabase.from('plan_votes')
+      .select('voter_id, vote, feedback, updated_at').eq('plan_id', plan.id).eq('revision', plan.revision).order('voter_id')
+    if (voteError) return
+    setData((current) => {
+      if (!current || current.plan.id !== plan.id || current.plan.revision !== plan.revision) return current
+      if (JSON.stringify(current.plan.votes) === JSON.stringify(votes)) return current
+      return { ...current, plan: { ...current.plan, votes } }
+    })
+  }, [householdId, reload])
 
   if (loadError && !data) return <LoadingScreen text={`Could not load your household: ${loadError}`} />
   if (!data) return <LoadingScreen />
@@ -74,6 +94,16 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
       onJoinHousehold,
       deliverEmail: (payload) => deliverRoomieEmail(supabase, payload),
       preferenceChores: data.preferenceChores,
+      fairness: data.fairness,
+      historyStart: data.historyStart,
+      asOfDate,
+      userId,
+      votingAvailable: data.votingAvailable,
+      aiAssignmentAvailable: data.aiAssignmentAvailable,
+      accountabilityAvailable: data.accountabilityAvailable,
+      completionEvents: data.completionEvents,
+      accountabilityChores: data.accountabilityChores,
+      loadReminderProposals: loadReminders,
       notificationStorageKey: `roomie.readNotifications.${userId}.${householdId}`,
       buildNotifications: buildLiveNotifications,
       onSignOut,
@@ -81,6 +111,8 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
       onPreferencesChange: (previous, next) => persist(() => syncPreferences(supabase, context, previous, next)),
       onAvailabilityChange: (previous, next) => persist(() => syncAvailability(supabase, context, previous, next, data.availabilityRows)),
       onPlanChange: (previous, next) => persist(() => syncPlan(supabase, previous, next)),
+      onVote: (plan, vote, feedback) => persist(() => castPlanVote(supabase, plan, vote, feedback)),
+      onRefreshPlan: data.votingAvailable ? refreshPlan : null,
       onGeneratePlan: generate,
       generation,
     }}
@@ -91,6 +123,7 @@ function SignedIn({ session, onSignOut }) {
   const [memberships, setMemberships] = useState(null)
   const [activeHouseholdId, setActiveHouseholdId] = useState(() => localStorage.getItem(householdStorageKey) || '')
   const [error, setError] = useState('')
+  const [setupNotice, setSetupNotice] = useState(null)
   const userId = session.user.id
 
   const refresh = useCallback(async () => {
@@ -120,7 +153,19 @@ function SignedIn({ session, onSignOut }) {
     return <HouseholdSetup
       userEmail={session.user.email}
       onSignOut={onSignOut}
-      onCreate={async (name) => { const created = await createHousehold(supabase, name); localStorage.setItem(householdStorageKey, created.id); await refresh() }}
+      onCreate={async (name, starterKeys) => {
+        const created = await createHousehold(supabase, name)
+        localStorage.setItem(householdStorageKey, created.id)
+        if (starterKeys.length) {
+          try {
+            await addStarterChores(supabase, created.id, userId, starterKeys, toDateString(new Date()))
+            setSetupNotice({ tone: 'saved', text: 'Household and starter chores created. Review them on the Chore Board.' })
+          } catch {
+            setSetupNotice({ tone: 'error', text: 'Household created. Starter chores could not be confirmed. Check the Chore Board before adding them.' })
+          }
+        }
+        await refresh()
+      }}
       onJoin={async (code) => { const id = await joinHousehold(supabase, code); localStorage.setItem(householdStorageKey, id); await refresh() }}
     />
   }
@@ -138,7 +183,7 @@ function SignedIn({ session, onSignOut }) {
     setMemberships(nextMemberships)
     return joined.households.name
   }
-  return <LiveApp key={active.household_id} session={session} household={active} memberships={memberships} onSelectHousehold={selectHousehold} onJoinHousehold={joinAnotherHousehold} onSignOut={onSignOut} />
+  return <LiveApp key={active.household_id} session={session} household={active} memberships={memberships} onSelectHousehold={selectHousehold} onJoinHousehold={joinAnotherHousehold} onSignOut={onSignOut} initialNotice={setupNotice} />
 }
 
 export default function Root() {

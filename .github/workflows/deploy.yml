@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -17,21 +15,27 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          # Public by design: the publishable key ships in the browser bundle and
-          # can only do what the database's row-level security allows.
-          # Repository variables with the same names override these defaults.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://rgyfypwxkdsybhppliiz.supabase.co' }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Pokt1SGjtmxk_VcXm4cSjQ_Pm0cwacT' }}
       - uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - name: Build with public Supabase configuration
+        env:
+          VITE_SUPABASE_URL: https://rgyfypwxkdsybhppliiz.supabase.co
+          # Public browser key, verified for Roomie Staging. This is safe to ship.
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_Pokt1SGjtmxk_VcXm4cSjQ_Pm0cwacT
+        run: |
+          node -e 'if (!/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "")) { console.error("A public Supabase publishable key is required."); process.exit(1) }'
+          npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -39,6 +43,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

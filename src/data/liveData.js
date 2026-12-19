@@ -11,6 +11,9 @@
 //   UI AI plan        = the household's most recent plans row + plan_assignments.
 import { getEmailDeliveryMetadata } from '../services/emailDelivery.js'
 import { getChoreSets, getMember } from './mockData.js'
+import { buildFairnessHistory } from './fairness.js'
+import { accountabilityAssignments } from './accountability.js'
+import { starterChoreRows } from './chorePresets.js'
 
 const memberColors = ['purple', 'coral', 'blue']
 const preferenceToDb = { preferred: 'prefer', acceptable: 'neutral', disliked: 'avoid' }
@@ -83,6 +86,16 @@ function checkRows(result, fallback) {
   return rows
 }
 
+async function loadPagedRows(makeQuery, fallback) {
+  const rows = []
+  for (let offset = 0; offset < 20000; offset += 500) {
+    const page = check(await makeQuery().range(offset, offset + 499), fallback)
+    rows.push(...page)
+    if (page.length < 500) return rows
+  }
+  throw new Error('This household has too much history to load safely. Contact your administrator.')
+}
+
 // ---------------------------------------------------------------- loading ---
 
 export async function loadMemberships(supabase, userId) {
@@ -96,19 +109,43 @@ export async function loadMemberships(supabase, userId) {
 }
 
 export async function loadHouseholdData(supabase, { householdId, userId, asOfDate }) {
+  // Keep the existing household experience usable before the additive migration
+  // is applied. Only a missing column indicates the older schema.
+  const capability = await supabase.from('plans').select('revision').limit(1)
+  const votingAvailable = !capability.error
+  if (capability.error && !['42703', 'PGRST204'].includes(capability.error.code)) {
+    throw new Error(friendlyError(capability.error, 'Could not check the household planning schema.'))
+  }
+  const modeCapability = await supabase.from('chores').select('assignment_mode').limit(1)
+  const aiAssignmentAvailable = !modeCapability.error
+  if (modeCapability.error && !['42703', 'PGRST204'].includes(modeCapability.error.code)) {
+    throw new Error(friendlyError(modeCapability.error, 'Could not check chore assignment options.'))
+  }
+  const eventCapability = await supabase.from('chore_completion_events').select('id').limit(1)
+  const accountabilityAvailable = !eventCapability.error
+  if (eventCapability.error && !['42P01', 'PGRST205'].includes(eventCapability.error.code)) {
+    throw new Error(friendlyError(eventCapability.error, 'Could not check chore accountability history.'))
+  }
+  const choreFields = 'id, name, description, frequency, estimated_minutes, difficulty, active, created_at'
+    + (aiAssignmentAvailable ? ', assignment_mode, ai_due_date, ai_pending' : '')
+  const assignmentFields = 'id, chore_id, assignee_id, plan_id, due_date, status, effort_minutes, recorded_by, completed_at'
+    + (votingAvailable ? ', difficulty_at_assignment, preference_at_assignment' : '')
+    + (accountabilityAvailable ? ', completed_by' : '')
+  const planFields = 'id, status, week_start, week_end, review_notes, skill_name, skill_hash, model, created_at'
+    + (votingAvailable ? ', revision' : '')
   const [membersResult, choresResult, assignmentsResult, availabilityResult, preferencesResult, planResult, householdResult] = await Promise.all([
     supabase.from('household_members').select('user_id, role, joined_at').eq('household_id', householdId).eq('status', 'active').order('joined_at', { ascending: true }),
-    supabase.from('chores').select('id, name, description, frequency, estimated_minutes, difficulty, active, created_at').eq('household_id', householdId).order('created_at', { ascending: true }),
-    supabase.from('chore_assignments').select('id, chore_id, assignee_id, plan_id, due_date, status, effort_minutes, recorded_by').eq('household_id', householdId).order('due_date', { ascending: true }),
+    supabase.from('chores').select(choreFields).eq('household_id', householdId).order('created_at', { ascending: true }),
+    loadPagedRows(() => supabase.from('chore_assignments').select(assignmentFields).eq('household_id', householdId).order('due_date', { ascending: true }).order('id'), 'Could not load chore assignments.'),
     supabase.from('availability').select('id, user_id, weekday, start_time, end_time').eq('household_id', householdId),
     supabase.from('chore_preferences').select('id, user_id, chore_id, preference').eq('household_id', householdId),
-    supabase.from('plans').select('id, status, week_start, week_end, review_notes, skill_name, skill_hash, model, created_at').eq('household_id', householdId).order('created_at', { ascending: false }).limit(1),
+    supabase.from('plans').select(planFields).eq('household_id', householdId).order('created_at', { ascending: false }).limit(1),
     supabase.from('households').select('id, name, invite_code').eq('id', householdId).single(),
   ])
 
   const memberRows = check(membersResult, 'Could not load roommates.')
   const choreRows = check(choresResult, 'Could not load chores.')
-  const assignmentRows = check(assignmentsResult, 'Could not load chore assignments.')
+  const assignmentRows = assignmentsResult
   const availabilityRows = check(availabilityResult, 'Could not load availability.')
   const preferenceRows = check(preferencesResult, 'Could not load preferences.')
   const planRows = check(planResult, 'Could not load the AI plan.')
@@ -151,6 +188,7 @@ export async function loadHouseholdData(supabase, { householdId, userId, asOfDat
   const chores = []
   const assignedChoreIds = new Set()
   assignmentRows.forEach((row) => {
+    if (row.status === 'released') return
     const template = choresById.get(row.chore_id)
     if (!template?.active) return
     assignedChoreIds.add(row.chore_id)
@@ -159,14 +197,19 @@ export async function loadHouseholdData(supabase, { householdId, userId, asOfDat
       id: row.id,
       assignmentId: row.id,
       assignedTo: row.assignee_id,
+      assignmentMode: template.assignment_mode === 'ai' ? 'ai' : 'manual',
       dueDate: row.due_date,
       estimatedEffort: `${row.effort_minutes} min`,
       completed: row.status === 'completed',
+      completedAt: row.completed_at || null,
+      completedBy: row.completed_by || null,
       status: row.status,
     })
   })
-  activeChores.filter((row) => !assignedChoreIds.has(row.id)).forEach((row) => {
-    chores.push({ ...templateFields(row), id: `chore:${row.id}`, assignmentId: null, assignedTo: '', dueDate: asOfDate, estimatedEffort: `${row.estimated_minutes} min`, completed: false, status: 'unassigned' })
+  activeChores.filter((row) => row.ai_pending || (!assignedChoreIds.has(row.id) && row.assignment_mode !== 'ai')).forEach((row) => {
+    chores.push({ ...templateFields(row), id: `chore:${row.id}`, assignmentId: null, assignedTo: '',
+      assignmentMode: row.ai_pending ? 'ai' : '', dueDate: row.ai_due_date || asOfDate,
+      estimatedEffort: `${row.estimated_minutes} min`, completed: false, status: 'unassigned' })
   })
 
   const preferenceChores = activeChores.map((row) => ({ ...templateFields(row), id: row.id }))
@@ -179,17 +222,33 @@ export async function loadHouseholdData(supabase, { householdId, userId, asOfDat
   })
 
   const availability = buildAvailabilityMap(members, availabilityRows, asOfDate)
+  const historyStart = addDays(asOfDate, -27)
+  const reassignments = votingAvailable ? await loadPagedRows(() => supabase.from('chore_assignment_reassignments')
+    .select('id, chore_id, previous_assignee_id, due_date, effort_minutes, previous_status, difficulty_at_assignment, preference_at_assignment')
+    .eq('household_id', householdId).gte('due_date', historyStart).lte('due_date', asOfDate).order('due_date').order('id'), 'Could not load workload history.') : []
+  const fairness = buildFairnessHistory(members, assignmentRows, reassignments, choreRows, historyStart, asOfDate, preferenceRows)
+  const completionEvents = accountabilityAvailable ? await loadPagedRows(() => supabase.from('chore_completion_events')
+    .select('id, assignment_id, chore_id, chore_name, assignee_id, due_date, actor_id, event_type, occurred_at, legacy')
+    .eq('household_id', householdId).order('occurred_at', { ascending: false, nullsFirst: false }).order('id'),
+  'Could not load completion history.') : []
 
   let plan = emptyPlan(asOfDate)
   const latestPlan = planRows[0]
   if (latestPlan) {
-    const planAssignments = check(await supabase
+    const [assignmentResult, voteResult, runResult] = await Promise.all([supabase
       .from('plan_assignments')
       .select('id, chore_id, assignee_id, due_date, effort_minutes, rationale')
       .eq('plan_id', latestPlan.id)
-      .order('due_date', { ascending: true }), 'Could not load the AI plan.')
+      .order('due_date', { ascending: true }), votingAvailable ? supabase.from('plan_votes')
+      .select('voter_id, vote, feedback, updated_at').eq('plan_id', latestPlan.id).eq('revision', latestPlan.revision).order('voter_id') : { data: [], error: null },
+      supabase.from('agent_runs').select('input_summary').eq('household_id', householdId)
+        .eq('plan_id', latestPlan.id).order('started_at', { ascending: false }).limit(1)])
+    const planAssignments = check(assignmentResult, 'Could not load the AI plan.')
+    const votes = check(voteResult, 'Could not load plan votes.')
     plan = {
       id: latestPlan.id,
+      revision: latestPlan.revision,
+      votes,
       status: latestPlan.status === 'approved' ? 'approved' : latestPlan.status === 'rejected' ? 'rejected' : 'pending',
       weekStart: latestPlan.week_start,
       weekEnd: latestPlan.week_end,
@@ -197,6 +256,7 @@ export async function loadHouseholdData(supabase, { householdId, userId, asOfDat
       model: latestPlan.model,
       skillName: latestPlan.skill_name,
       skillHash: latestPlan.skill_hash,
+      planningMetrics: runResult.error ? null : runResult.data?.[0]?.input_summary?.planning_metrics || null,
       assignments: planAssignments.map((row) => {
         const template = choresById.get(row.chore_id)
         return {
@@ -218,7 +278,15 @@ export async function loadHouseholdData(supabase, { householdId, userId, asOfDat
     }
   }
 
-  return { user, household, chores, preferenceChores, preferences, availability, availabilityRows, assignmentRows, plan }
+  const accountabilityChores = accountabilityAssignments(assignmentRows, completionEvents)
+  return { user, household, chores, preferenceChores, preferences, availability, availabilityRows, assignmentRows, fairness, historyStart, votingAvailable, aiAssignmentAvailable, accountabilityAvailable, completionEvents, accountabilityChores, plan }
+}
+
+export async function loadReminderProposals(supabase, householdId) {
+  return check(await supabase.from('email_approval_proposals')
+    .select('id, source_key, status, created_by, subject, created_at')
+    .eq('household_id', householdId).eq('kind', 'chore_reminder')
+    .order('created_at', { ascending: false }).limit(100), 'Could not load reminder proposals.')
 }
 
 export function emptyPlan(asOfDate) {
@@ -242,14 +310,25 @@ function buildAvailabilityMap(members, rows, asOfDate) {
 // --------------------------------------------------------------- writing ---
 
 export async function createHousehold(supabase, name) {
-  return check(await supabase.rpc('create_household', { household_name: name }), 'Could not create the household.')
+  const result = check(await supabase.rpc('create_household', { household_name: name }), 'Could not create the household.')
+  const household = Array.isArray(result) ? result[0] : result
+  if (!household?.id) throw new Error('Household creation could not be confirmed. Refresh before trying again.')
+  return household
+}
+
+export async function addStarterChores(supabase, householdId, userId, keys, startDate) {
+  const rows = starterChoreRows(keys, householdId, userId, startDate, addDays)
+  if (!rows.length) return
+  // Do not create incomplete legacy chores if the assignment migration is absent.
+  check(await supabase.from('chores').select('assignment_mode').limit(1), 'Starter chores require the chore assignment migration.')
+  check(await supabase.from('chores').insert(rows), 'Could not add starter chores.')
 }
 
 export async function joinHousehold(supabase, inviteCode) {
   return check(await supabase.rpc('join_household', { invite: inviteCode }), 'Could not join that household.')
 }
 
-export async function syncChores(supabase, { householdId, userId }, previous, next) {
+export async function syncChores(supabase, { householdId, userId, aiAssignmentAvailable }, previous, next) {
   const previousById = new Map(previous.map((chore) => [chore.id, chore]))
   const nextById = new Map(next.map((chore) => [chore.id, chore]))
   const adminOnly = 'Only the household owner or an admin can change chore details.'
@@ -257,6 +336,9 @@ export async function syncChores(supabase, { householdId, userId }, previous, ne
   for (const chore of next) {
     const before = previousById.get(chore.id)
     const minutes = parseEffortMinutes(chore.estimatedEffort)
+    if (chore.assignmentMode === 'ai' && !aiAssignmentAvailable) {
+      throw new Error('Roomie assignment requires the new chore assignment migration.')
+    }
 
     if (!before) {
       const created = check(await supabase.from('chores').insert({
@@ -267,8 +349,13 @@ export async function syncChores(supabase, { householdId, userId }, previous, ne
         estimated_minutes: minutes,
         difficulty: chore.difficulty || 'easy',
         created_by: userId,
+        ...(aiAssignmentAvailable ? {
+          assignment_mode: chore.assignmentMode === 'ai' ? 'ai' : 'manual',
+          ai_due_date: chore.assignmentMode === 'ai' ? chore.dueDate : null,
+          ai_pending: chore.assignmentMode === 'ai',
+        } : {}),
       }).select('id').single(), 'Only the household owner or an admin can add chores.')
-      if (chore.assignedTo) await insertAssignment(supabase, householdId, userId, created.id, chore, minutes)
+      if (chore.assignmentMode !== 'ai' && chore.assignedTo) await insertAssignment(supabase, householdId, userId, created.id, chore, minutes)
       continue
     }
 
@@ -281,6 +368,19 @@ export async function syncChores(supabase, { householdId, userId }, previous, ne
         estimated_minutes: minutes,
         difficulty: chore.difficulty || 'easy',
       }).eq('id', chore.choreId).select('id'), adminOnly)
+    }
+
+    const changeToAi = chore.assignmentMode === 'ai' &&
+      (before.assignmentMode !== 'ai' || before.dueDate !== chore.dueDate)
+    const changeToManual = chore.assignmentMode === 'manual' && (!before.assignmentId || before.assignmentMode === 'ai')
+    if (aiAssignmentAvailable && (changeToAi || changeToManual)) {
+      check(await supabase.rpc('set_chore_assignment_mode', {
+        target_chore_id: chore.choreId, target_assignment_id: before.assignmentId || null,
+        requested_mode: chore.assignmentMode, target_due_date: chore.dueDate,
+        target_assignee_id: chore.assignmentMode === 'ai' ? null : chore.assignedTo,
+        target_minutes: minutes,
+      }), adminOnly)
+      continue
     }
 
     const assignmentChanged = before.assignedTo !== chore.assignedTo || before.dueDate !== chore.dueDate || before.completed !== chore.completed || before.estimatedEffort !== chore.estimatedEffort
@@ -362,29 +462,49 @@ export async function syncAvailability(supabase, { householdId, userId, timezone
 export async function syncPlan(supabase, previous, next) {
   if (!next.id) return
   if (previous.status === 'pending' && (next.status === 'approved' || next.status === 'rejected')) {
-    check(await supabase.rpc('review_plan', {
-      target_plan_id: next.id,
-      requested_decision: next.status,
+    const args = {
+      target_plan_id: next.id, requested_decision: next.status,
       review_note: next.status === 'rejected' ? next.rejectionReason || null : null,
-    }), 'Only the household owner or an admin can approve or reject a plan.')
+    }
+    if (previous.revision != null) args.expected_revision = previous.revision
+    check(await supabase.rpc(previous.revision == null ? 'review_plan' : 'review_plan_revision', args),
+      'Only the household owner or an admin can approve or reject a plan.')
     return
   }
   const beforeById = new Map(previous.assignments.map((assignment) => [assignment.id, assignment]))
-  for (const assignment of next.assignments) {
+  const changes = next.assignments.flatMap((assignment) => {
     const before = beforeById.get(assignment.id)
-    if (!before || (before.assignedTo === assignment.assignedTo && before.dueDate === assignment.dueDate)) continue
-    checkRows(await supabase.from('plan_assignments').update({ assignee_id: assignment.assignedTo, due_date: assignment.dueDate }).eq('id', assignment.id).select('id'), 'Only the person who generated this draft or a household admin can edit it.')
+    if (!before || (before.assignedTo === assignment.assignedTo && before.dueDate === assignment.dueDate)) return []
+    return [{ id: assignment.id, assignee_id: assignment.assignedTo, due_date: assignment.dueDate }]
+  })
+  if (changes.length) {
+    if (previous.revision == null) {
+      for (const change of changes) {
+        checkRows(await supabase.from('plan_assignments').update({ assignee_id: change.assignee_id, due_date: change.due_date })
+          .eq('id', change.id).select('id'), 'Only the draft creator or a household owner or admin can edit it.')
+      }
+    } else {
+      check(await supabase.rpc('revise_plan_assignments', {
+        target_plan_id: next.id, expected_revision: previous.revision, changes,
+      }), 'Only the draft creator or a household owner or admin can edit it.')
+    }
   }
 }
 
-export async function generatePlan(supabase, { householdId, weekStart, weekEnd, historyConfirmedEmpty }) {
+export async function castPlanVote(supabase, plan, vote, feedback) {
+  return check(await supabase.rpc('cast_plan_vote', {
+    target_plan_id: plan.id, expected_revision: plan.revision, requested_vote: vote, vote_feedback: feedback || null,
+  }), 'Could not save your vote. Refresh the draft and try again.')
+}
+
+export async function generatePlan(supabase, { householdId, weekStart, weekEnd, historyConfirmedEmpty, notes = '', anchors = {} }) {
   const { data, error } = await supabase.functions.invoke('generate-chore-plan', {
-    body: { household_id: householdId, week_start: weekStart, week_end: weekEnd, history_confirmed_empty: historyConfirmedEmpty },
+    body: { household_id: householdId, week_start: weekStart, week_end: weekEnd, history_confirmed_empty: historyConfirmedEmpty, special_circumstances: notes, chore_anchors: anchors },
   })
   if (!error) return { ok: true, data }
   let body = null
   try { body = await error.context?.json() } catch { body = null }
-  if (body?.status === 'needs_input') return { ok: false, missing: body.missing_inputs || [] }
+  if (body?.status === 'needs_input') return { ok: false, missing: body.missing_inputs || [], fields: body.clarification_fields || [] }
   return { ok: false, message: body?.message || error.message || 'The AI planner could not create a draft.' }
 }
 

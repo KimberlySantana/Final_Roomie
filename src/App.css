@@ -114,6 +114,8 @@
 .auth-eyebrow { margin-top: 10px; }
 .auth-description { margin: -6px 0 4px; color: #8f8695; font-size: 13px; line-height: 1.55; }
 .auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form details summary { cursor: pointer; }
+.auth-form .planning-confirm { display: flex; align-items: center; gap: 8px; }
 .auth-form .primary-button, .auth-form .outline-button { width: 100%; }
 .auth-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid #f0ebe5; }
 .auth-signed-in { color: #a198a4; font-size: 11px; }
@@ -137,4 +139,51 @@
 .plan-needs-input { margin-bottom: 18px; }
 .plan-needs-input ul { margin: 10px 0 14px; padding-left: 18px; color: #5f5668; font-size: 13px; line-height: 1.7; }
 .plan-needs-input-error p:last-child { margin: 8px 0 0; color: #a04f3e; font-size: 13px; }
+.planning-inputs { margin-bottom: 18px; padding: 16px 18px; }
+.planning-inputs summary { cursor: pointer; color: #584b68; font-size: 13px; font-weight: 700; }
+.planning-inputs label { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; color: #5f5668; font-size: 12px; }
+.planning-inputs textarea, .planning-inputs input[type="date"] { padding: 9px 11px; border: 1px solid #e8e1dc; border-radius: 8px; background: #fffdfa; color: #403949; font: inherit; }
+.planning-inputs .planning-confirm { flex-direction: row; align-items: center; }
+.planning-inputs p { margin: 8px 0 0; color: #857b8b; font-size: 11px; }
 @media (max-width: 900px) { .household-strip { flex-wrap: wrap; } }
+
+/* Household voting and workload history */
+.voting-panel, .fairness-history { padding: 22px 20px; margin-top: 16px; }
+.voting-panel h2, .fairness-history h2 { margin: 0; color: #514657; font-size: 19px; }
+.voting-progress { color: #75667e; font-size: 12px; font-weight: 600; margin: 14px 0 7px; }
+.voting-members { display: grid; gap: 8px; margin: 14px 0; }
+.voting-member { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-bottom: 1px solid #f0ebe5; }
+.voting-member > div { flex: 1; min-width: 0; }
+.voting-member strong, .voting-member > span { color: #66596d; font-size: 12px; }
+.voting-member p { color: #817685; font-size: 12px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.vote-form fieldset { padding: 0; margin: 14px 0 0; border: 0; }
+.vote-form legend, .vote-form label span { color: #66596d; font-size: 12px; font-weight: 600; }
+.vote-options { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.vote-selected { background: #f0e8ff; border-color: #9b83cf; color: #594080; }
+.vote-form label { display: grid; gap: 5px; margin-bottom: 10px; }
+.vote-form textarea { padding: 9px; border: 1px solid #e4dbeb; border-radius: 9px; color: #514657; background: #fffdfa; font: inherit; resize: vertical; }
+.fairness-member { padding: 10px 0; border-bottom: 1px solid #f0ebe5; }
+.fairness-member summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: #66596d; font-size: 12px; }
+.fairness-member summary span:last-child { margin-left: auto; font-size: 11px; }
+.fairness-member p, .fairness-member li { color: #817685; font-size: 12px; line-height: 1.5; }
+.fairness-member ul { padding-left: 19px; }
+.roommate-profile-detail .fairness-history { padding: 14px 0 0; box-shadow: none; border: 0; }
+
+.status-unassigned { color: #72539b; background: #f0e8ff; border-color: #e2d4f4; }
+.status-upcoming { color: #6b54a0; background: #f0eaff; }
+.status-completed { color: #47845c; background: #e3f3e7; }
+.chore-status-group + .chore-status-group { margin-top: 14px; }
+.chore-status-group h3 { margin: 0 0 8px; color: #66596d; font-size: 12px; }
+.chore-status-group h3 small { color: #96899c; font-weight: 500; }
+.chore-status-group .management-chore-row { width: 100%; margin-bottom: 5px; }
+.dashboard-completion-history, .reminder-center { margin-top: 16px; padding: 20px; }
+.dashboard-completion-history .history-section { margin: 0; padding: 0; border: 0; }
+.reminder-prepare { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.reminder-prepare .email-field { flex: 1; min-width: 180px; }
+.reminder-prepare select { padding: 10px; border: 1px solid #e4dbeb; border-radius: 9px; background: #fffdfa; color: #514657; }
+.reminder-editor, .reminder-queue { margin-top: 16px; padding-top: 14px; border-top: 1px solid #f0ebe5; }
+.reminder-editor h3, .reminder-queue h3 { color: #514657; font-size: 15px; }
+.reminder-editor p, .reminder-queue-row small { color: #756a7b; font-size: 12px; }
+.reminder-queue-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f0ebe5; }
+.reminder-queue-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reminder-queue-row small { display: block; text-transform: capitalize; }

@@ -7,14 +7,17 @@ import AvailabilityCalendar from './components/AvailabilityCalendar'
 import AIPlanReview from './components/AIPlanReview'
 import Notifications from './components/Notifications'
 import EmailApproval from './components/EmailApproval'
-import { createMockAiPlan, createMockNotifications, formatDueDate, getAvailabilityStatus, getChoreSets, getHouseholdMetrics, getMember, getRoommateSummaries, isOverdue, mockAsOfDate, mockAvailability, mockChores, mockHousehold, mockPreferences, mockUser } from './data/mockData'
+import ChoreReminders from './components/ChoreReminders'
+import CompletionHistory from './components/CompletionHistory'
+import { completionRates, demoCompletionEvents } from './data/accountability'
+import { createMockAiPlan, createMockNotifications, formatDueDate, getAvailabilityStatus, getChoreSets, getHouseholdMetrics, getMember, getWeekDates, isOverdue, mockAsOfDate, mockAvailability, mockChores, mockHousehold, mockPreferences, mockUser } from './data/mockData'
 import './App.css'
 
 function ChoreRow({ chore, members, asOfDate, onNavigate }) {
   const member = getMember(chore.assignedTo, members)
   const overdue = isOverdue(chore, asOfDate)
-  const status = chore.completed ? 'Complete' : overdue ? 'Overdue' : 'Open'
-  return <button className={`chore-row ${chore.completed ? 'chore-row-complete' : ''} ${overdue ? 'chore-row-overdue' : ''}`} onClick={() => onNavigate('chores')}><span className={`chore-icon chore-icon-${chore.tone}`}><Icon name={chore.icon} size={18} /></span><span className="chore-details"><strong>{chore.title}</strong><small><span className="row-avatar"><Avatar initials={member.initials} color={member.color} small /></span>{member.name}<i />Due {formatDueDate(chore.dueDate, asOfDate)}</small></span><span className={`status-pill status-${status.toLowerCase()}`}>{status}</span><Icon name="chevron" size={17} /></button>
+  const status = !chore.assignedTo ? 'Unassigned' : chore.completed ? 'Complete' : overdue ? 'Overdue' : 'Open'
+  return <button className={`chore-row ${chore.completed ? 'chore-row-complete' : ''} ${overdue ? 'chore-row-overdue' : ''}`} onClick={() => onNavigate('chores')}><span className={`chore-icon chore-icon-${chore.tone}`}><Icon name={chore.icon} size={18} /></span><span className="chore-details"><strong>{chore.title}</strong><small>{chore.assignedTo && <span className="row-avatar"><Avatar initials={member.initials} color={member.color} small /></span>}{member.name}<i />Due {formatDueDate(chore.dueDate, asOfDate)}</small></span><span className={`status-pill status-${status.toLowerCase()}`}>{status}</span><Icon name="chevron" size={17} /></button>
 }
 
 function HouseholdInfo({ household }) {
@@ -30,7 +33,7 @@ function OverdueChores({ chores, members, asOfDate, onNavigate }) {
 }
 
 function RoommateCompletionSummary({ summaries }) {
-  return <section className="panel roommate-summary-panel"><div className="panel-heading"><div><p className="eyebrow">Shared effort</p><h2>Roommate completion</h2></div><Icon name="users" size={18} /></div><div className="summary-table"><div className="summary-row summary-head"><span>Roommate</span><span>Chores</span><span>Complete</span><span>Progress</span></div>{summaries.map((member) => <div className="summary-row" key={member.id}><span className="summary-person"><Avatar initials={member.initials} color={member.color} small /><strong>{member.name}</strong></span><span>{member.assignedChores}</span><span>{member.completedChores}</span><span className="summary-progress"><span className="completion-meter"><span style={{ width: `${member.completionPercentage}%` }} /></span><strong>{member.completionPercentage}%</strong></span></div>)}</div></section>
+  return <section className="panel roommate-summary-panel"><div className="panel-heading"><div><p className="eyebrow">Shared effort</p><h2>Roommate completion</h2></div><Icon name="users" size={18} /></div><p className="workload-note">Assigned chores due in the last 28 days, through today. Skipped chores are excluded.</p><div className="summary-table"><div className="summary-row summary-head"><span>Roommate</span><span>Due</span><span>Complete</span><span>Rate</span></div>{summaries.map((member) => <div className="summary-row" key={member.id}><span className="summary-person"><Avatar initials={member.initials} color={member.color} small /><strong>{member.name}</strong></span><span>{member.due}</span><span>{member.completed}</span><span className="summary-progress"><span className="completion-meter"><span style={{ width: `${member.rate || 0}%` }} /></span><strong>{member.rate == null ? '—' : `${member.rate}%`}</strong></span></div>)}</div></section>
 }
 
 function ScheduleDay({ date, members, availability }) {
@@ -54,10 +57,11 @@ function greetingFor(hour) {
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-function Dashboard({ onNavigate, user, household, chores, availability, asOfDate, live }) {
-  const metrics = getHouseholdMetrics(chores)
+function Dashboard({ onNavigate, user, household, chores, availability, asOfDate, live, completionEvents }) {
+  const week = getWeekDates(asOfDate)
+  const metrics = getHouseholdMetrics(chores.filter((chore) => chore.assignedTo && chore.dueDate >= week[0] && chore.dueDate <= week[6]))
   const { upcoming, overdue } = getChoreSets(chores, asOfDate)
-  const summaries = getRoommateSummaries(chores, household.members)
+  const summaries = completionRates(household.members, live?.accountabilityChores || chores, asOfDate)
   const nextDeadline = upcoming.find((chore) => !chore.completed) || upcoming[0]
   return <div className="dashboard-page">
     <PageHeader eyebrow={new Date(`${asOfDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} title={`${live ? greetingFor(new Date().getHours()) : 'Good morning'}, ${user.name}`} description={`Here’s what’s happening around ${household.name} today.`} action={{ label: 'Add a chore', icon: 'plus' }} onAction={() => onNavigate('chores')} />
@@ -65,6 +69,7 @@ function Dashboard({ onNavigate, user, household, chores, availability, asOfDate
     <HouseholdInfo household={household} />
     <section className="stat-grid" aria-label="Household stats"><div className="stat-card"><span className="stat-icon stat-icon-lilac"><Icon name="check" size={19} /></span><div><p>Chores completed</p><strong>{metrics.completed} / {metrics.assigned}</strong><span className="stat-detail">{metrics.completionPercentage}% this week</span></div></div><div className="stat-card"><span className="stat-icon stat-icon-peach"><Icon name="calendar" size={19} /></span><div><p>Next deadline</p><strong>{nextDeadline ? formatDueDate(nextDeadline.dueDate, asOfDate) : 'Clear'}</strong><span className="stat-detail">{nextDeadline?.title || 'No open chores'}</span></div></div><div className="stat-card"><span className="stat-icon stat-icon-mint"><Icon name="users" size={19} /></span><div><p>Household pulse</p><strong>{household.members.length} roommates</strong><span className="stat-detail">{metrics.remaining} chores remaining</span></div></div></section>
     <div className="content-grid"><section className="panel chore-panel"><div className="panel-heading"><div><p className="eyebrow">Keep things moving</p><h2>Upcoming chores</h2></div><button className="text-button" onClick={() => onNavigate('chores')}>See all <Icon name="arrow" size={15} /></button></div>{upcoming.length ? <div className="chore-list">{upcoming.map((chore) => <ChoreRow key={chore.id} chore={chore} members={household.members} asOfDate={asOfDate} onNavigate={onNavigate} />)}</div> : <p className="empty-state">No upcoming chores yet. Add one from the Chores page.</p>}</section><div className="dashboard-side-stack"><WeeklyProgress metrics={metrics} /><OverdueChores chores={overdue} members={household.members} asOfDate={asOfDate} onNavigate={onNavigate} /></div></div>
+    <section className="panel dashboard-completion-history"><CompletionHistory events={completionEvents} members={household.members} /></section>
     <div className="content-grid bottom-grid"><RoommateCompletionSummary summaries={summaries} /><SharedSchedule onNavigate={onNavigate} members={household.members} availability={availability} asOfDate={asOfDate} /></div>
   </div>
 }
@@ -105,6 +110,8 @@ function App({ user = mockUser, household = mockHousehold, chores = mockChores, 
   const [activePage, setActivePage] = useState(getPageFromHash)
   const [menuOpen, setMenuOpen] = useState(false)
   const [choreData, setChoreData] = useState(chores)
+  const [demoEvents, setDemoEvents] = useState(() => demoCompletionEvents(chores))
+  const [reminderFocus, setReminderFocus] = useState('')
   const [preferenceData, setPreferenceData] = useState(preferences)
   const [availabilityData, setAvailabilityData] = useState(availability)
   const [aiPlanData, setAiPlanData] = useState(() => plan || createMockAiPlan({ chores, household, preferences, availability, asOfDate }))
@@ -128,13 +135,45 @@ function App({ user = mockUser, household = mockHousehold, chores = mockChores, 
     setter(next)
     if (save) save(current, next)
   }
-  const updateChores = persisted(setChoreData, choreData, live?.onChoresChange)
+  const persistChores = persisted(setChoreData, choreData, live?.onChoresChange)
+  const updateChores = (update) => {
+    const next = typeof update === 'function' ? update(choreData) : update
+    if (!live) {
+      const changes = next.flatMap((chore) => {
+        const before = choreData.find((item) => item.id === chore.id)
+        if (!before || before.completed === chore.completed || !chore.assignedTo) return []
+        return [{ id: `${chore.id}-${Date.now()}-${chore.completed}`, assignment_id: chore.id,
+          chore_id: chore.choreId || chore.id, chore_name: chore.title, assignee_id: chore.assignedTo,
+          actor_id: user.id, event_type: chore.completed ? 'completed' : 'reopened', occurred_at: new Date().toISOString() }]
+      })
+      if (changes.length) setDemoEvents((current) => [...changes, ...current])
+    }
+    persistChores(next)
+  }
+  const completionEvents = live ? live.accountabilityAvailable ? live.completionEvents : demoCompletionEvents(choreData) : demoEvents
+  const prepareReminder = live?.accountabilityAvailable ? (id) => { setReminderFocus(id); navigate('notifications') } : null
   const updatePreferences = persisted(setPreferenceData, preferenceData, live?.onPreferencesChange)
   const updateAvailability = persisted(setAvailabilityData, availabilityData, live?.onAvailabilityChange)
-  const updatePlan = persisted(setAiPlanData, aiPlanData, live?.onPlanChange)
+  const persistPlan = persisted(setAiPlanData, aiPlanData, live?.onPlanChange)
+  const updatePlan = (next) => {
+    if (!live && aiPlanData.status !== 'approved' && next.status === 'approved') {
+      updateChores((current) => current.map((chore) => {
+        const assignment = next.assignments.find((item) => item.choreId === chore.id && item.requiresAvailability)
+        return chore.assignmentMode === 'ai' && !chore.assignedTo && assignment
+          ? { ...chore, assignedTo: assignment.assignedTo, dueDate: assignment.dueDate } : chore
+      }))
+    }
+    persistPlan(next)
+  }
+  const hasPendingAi = choreData.some((chore) => chore.assignmentMode === 'ai' && !chore.assignedTo)
+  const generateDemoPlan = () => {
+    const revision = (aiPlanData.revision || 1) + 1
+    const draft = createMockAiPlan({ chores: choreData, household, preferences: preferenceData, availability: availabilityData, asOfDate })
+    updatePlan({ ...draft, id: `demo-ai-plan-r${revision}`, revision })
+  }
   const updateNotifications = persisted(setNotificationData, notificationData, live?.notificationStorageKey ? (_previous, next) => { const stored = readStoredIds(live.notificationStorageKey); next.filter((notification) => notification.read).forEach((notification) => stored.add(notification.id)); localStorage.setItem(live.notificationStorageKey, JSON.stringify([...stored])) } : null)
 
-  return <div className="app-frame"><Sidebar activePage={activePage} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} household={household} currentUser={user} unreadCount={unreadNotificationCount} onSignOut={live?.onSignOut} households={live?.householdMemberships} onSelectHousehold={live?.onSelectHousehold} onJoinHousehold={live?.onJoinHousehold} /><main className="main-content"><TopBar onMenu={() => setMenuOpen(true)} onNavigate={navigate} currentUser={user} unreadCount={unreadNotificationCount} /><div className="page-content"><StatusBanner status={live?.status} onDismiss={live?.onDismissStatus} demoExit={demoExit} />{activePage === 'dashboard' ? <Dashboard onNavigate={navigate} user={user} household={household} chores={choreData} availability={availabilityData} asOfDate={asOfDate} live={live} /> : activePage === 'chores' ? <ChoreManagement chores={choreData} onChoresChange={updateChores} household={household} asOfDate={asOfDate} /> : activePage === 'roommates' ? <RoommateProfiles household={household} chores={choreData} preferenceChores={live?.preferenceChores} editableMemberId={live ? user.id : null} preferences={preferenceData} onPreferencesChange={updatePreferences} asOfDate={asOfDate} /> : activePage === 'availability' ? <AvailabilityCalendar household={household} availability={availabilityData} onAvailabilityChange={updateAvailability} user={user} asOfDate={asOfDate} weekly={Boolean(live)} /> : activePage === 'ai-plan' ? <><AIPlanReview plan={aiPlanData} onPlanChange={updatePlan} household={household} availability={availabilityData} live={live} />{aiPlanData.status === 'approved' && live?.isAdmin && <EmailApproval live={live} kind="approved_schedule" planId={aiPlanData.id} />}</> : activePage === 'notifications' ? <><Notifications notifications={notificationData} onNotificationsChange={updateNotifications} household={household} /><EmailApproval live={live} kind="chore_assignments" /></> : <PlaceholderPage page={activePage} onNavigate={navigate} />}</div></main></div>
+  return <div className="app-frame"><Sidebar activePage={activePage} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} household={household} currentUser={user} unreadCount={unreadNotificationCount} onSignOut={live?.onSignOut} households={live?.householdMemberships} onSelectHousehold={live?.onSelectHousehold} onJoinHousehold={live?.onJoinHousehold} /><main className="main-content"><TopBar onMenu={() => setMenuOpen(true)} onNavigate={navigate} currentUser={user} unreadCount={unreadNotificationCount} /><div className="page-content"><StatusBanner status={live?.status} onDismiss={live?.onDismissStatus} demoExit={demoExit} />{activePage === 'dashboard' ? <Dashboard onNavigate={navigate} user={user} household={household} chores={choreData} availability={availabilityData} asOfDate={asOfDate} live={live} completionEvents={completionEvents} /> : activePage === 'chores' ? <ChoreManagement chores={choreData} onChoresChange={updateChores} household={household} asOfDate={asOfDate} aiAvailable={live ? live.aiAssignmentAvailable : true} onPrepareReminder={prepareReminder} /> : activePage === 'roommates' ? <RoommateProfiles household={household} chores={choreData} preferenceChores={live?.preferenceChores} editableMemberId={live ? user.id : null} fairness={live?.fairness} historyStart={live?.historyStart} completionEvents={completionEvents} accountabilityChores={live?.accountabilityChores} preferences={preferenceData} onPreferencesChange={updatePreferences} asOfDate={asOfDate} /> : activePage === 'availability' ? <AvailabilityCalendar household={household} availability={availabilityData} onAvailabilityChange={updateAvailability} user={user} asOfDate={asOfDate} weekly={Boolean(live)} /> : activePage === 'ai-plan' ? <><AIPlanReview plan={aiPlanData} onPlanChange={updatePlan} household={household} availability={availabilityData} live={live} hasPendingAi={hasPendingAi} onGenerateDemoPlan={generateDemoPlan} />{aiPlanData.status === 'approved' && live?.isAdmin && <EmailApproval live={live} kind="approved_schedule" planId={aiPlanData.id} />}</> : activePage === 'notifications' ? <><Notifications notifications={notificationData} onNotificationsChange={updateNotifications} household={household} /><ChoreReminders live={live} chores={choreData} members={household.members} asOfDate={asOfDate} focusId={reminderFocus} /><EmailApproval live={live} kind="chore_assignments" /></> : <PlaceholderPage page={activePage} onNavigate={navigate} />}</div></main></div>
 }
 
 export default App
