@@ -407,4 +407,5 @@ See the [scheduler runbook](docs/hybrid-scheduler-deployment.md) and
   
 ## Login App
   Website username Login: roomietestdummy@gmail.com password: Roomietestdummypw14
+  Website username: kimberlys10k@gmail.com password: Roomietestdummypw20
 
