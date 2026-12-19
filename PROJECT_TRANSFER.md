@@ -1,6 +1,6 @@
 # Roomie project transfer handoff
 
-Last checked: December 8, 2026
+Last checked: December 18, 2026
 
 This handoff is for a new AI assistant with no previous conversation context. It records only facts confirmed by the repository, the Git history, and the team conversation. Items marked **Unknown** or **Not confirmed** must be checked before being described as complete.
 
@@ -12,48 +12,37 @@ Roomie is a BUS 4498 team-final web app for roommates who want a fair, practical
 
 ### What the app does today
 
-- Shows a React/TypeScript dashboard with a Roomie visual design, household summary cards, sample chore rows, roommate cards, week navigation, and a review checkpoint message.
+- Shows a React dashboard with a Roomie visual design, household summary cards, chore rows, roommate cards, week navigation, and a review checkpoint.
 - Runs locally in demo mode without Supabase environment variables.
 - Can initialize an optional Supabase browser client from local environment variables.
 - Includes basic email/password sign-up, sign-in, sign-out, household listing, and household creation controls for backend testing.
 - The `create_household` database function creates a household and makes the signed-in caller its active owner.
-- Includes a UI control that invokes `generate-chore-plan`, but the planning database migration and Edge Function are documented as local foundation only and have not been deployed or applied by this setup.
+- The UI invokes `generate-chore-plan`. The planning and availability migrations are applied to Roomie Staging, and the scheduler is deployed. The team confirmed live generation, approval, and dashboard assignment display.
 - The planning workflow is designed to create drafts only. It must not create calendar events or send reminders without human approval.
 
-The app is not yet a complete production chore planner. The dashboard still contains demonstration content, and invitations, editable chores, availability entry, preference entry, review actions, memory, calendar OAuth, and calendar synchronization are unfinished.
+The app includes household joining and switching, chore and availability editing, preference entry, plan review, and Resend email approval. Persistent agent memory remains a proposed feature.
 
 ## 2. Where everything is
 
 ### Services and links
 
-- **Public app link:** **Unknown / not confirmed.** No deployed public URL was found in the repository or the recorded conversation. The documented local URL is `http://localhost:5173` after `npm run dev`.
-- **GitHub repository:** [KimberlySantana/roomie-chore-planner](https://github.com/KimberlySantana/roomie-chore-planner). The Git remote is `https://github.com/KimberlySantana/roomie-chore-planner.git`.
-- **Supabase project:** project ref `qxrxoqxlzmqcbladauqu`; project URL `https://qxrxoqxlzmqcbladauqu.supabase.co`. The project is named `roomie-chore-planner` in the conversation.
-- **Working copy:** `/Users/kimberlysantana/Desktop/AgentAIFinal` on branch `main`.
+- **Public app link:** [Roomie on GitHub Pages](https://kimberlysantana.github.io/Final_Roomie/). The published site responds successfully. Start locally with `npm run dev` and use the URL printed by Vite.
+- **GitHub repository:** [KimberlySantana/Final_Roomie](https://github.com/KimberlySantana/Final_Roomie).
+- **Supabase project:** Roomie Staging, `rgyfypwxkdsybhppliiz`, at `https://rgyfypwxkdsybhppliiz.supabase.co`.
+- **Working copy:** `Final_Roomie`.
 
 ### Main files and folders
 
-- `README.md` — local setup, current implementation status, migration notes, Skill synchronization, and suggested next steps.
-- `PROJECT_TRANSFER.md` — this transfer handoff.
-- `.gitignore` — excludes local environment files, credentials, build output, Supabase local files, OS files, editor files, and `AgentAIFinalDocuments/`.
-- `.env.example` — safe environment-variable template; it contains the Supabase URL and a placeholder for the publishable key. It is not a secret file.
-- `package.json` / `package-lock.json` — Node dependencies and scripts, including `npm run dev`, `npm run build`, and `npm run skill:sync`.
-- `src/App.tsx` — the main dashboard UI and demo interactions.
-- `src/index.css` — the existing visual style and responsive layout.
-- `src/components/BackendSetup.tsx` — Supabase status, email/password auth, household creation/listing, and draft-generator test controls.
-- `src/lib/supabaseClient.ts` — optional Supabase client initialized only from Vite environment variables.
-- `src/types.ts` — frontend types used by the starter UI.
-- `agent/skills/weekly-roommate-chore-scheduling/SKILL.md` — canonical, version-controlled Skill from the BUS4498 Skill Builder.
-- `supabase/functions/generate-chore-plan/index.ts` — non-deployed server-side Edge Function foundation for draft generation.
-- `supabase/functions/generate-chore-plan/skill/SKILL.md` — bundled copy of the canonical Skill used by the Edge Function.
-- `supabase/functions/generate-chore-plan/deno.json` — Edge Function runtime/dependency configuration.
-- `supabase/config.toml` — Supabase local/function configuration; it lists the bundled Skill as a static file.
-- `scripts/sync-roomie-skill.mjs` — copies the canonical Skill into the Edge Function bundle.
-- `supabase/migrations/20261209041654_roomie_backend.sql` — first identity and household schema, RLS, helper functions, profile trigger, and household-creation RPC.
-- `supabase/migrations/20261209042223_roomie_backend_hardening.sql` — hardens the household-creation policies and adds explicit authenticated-role grants for the opt-in Data API setup.
-- `supabase/migrations/20261209051226_roomie_planning_agent_foundation.sql` — proposed household-scoped planning tables, RLS, and grants for chores, availability, preferences, history, plans, plan assignments, and agent runs. README and agent docs say this has not been applied to the hosted project.
-- `docs/database-design.md` — proposed full database design, household privacy model, RLS approach, explicit grant requirement, memory proposal, and calendar boundaries.
-- `docs/agent-foundation.md` — design and status of the server-side Skill-loading and draft-generation foundation.
+- `src/` — React application, household data access, planning review, and email approval UI.
+- `supabase/migrations/` — versioned household, planning, availability validation, and email schema.
+- `supabase/functions/generate-chore-plan/` — scheduler, validation, and bundled Skill.
+- `supabase/functions/send-roomie-email/` — server-side email approval and delivery.
+- `agent/skills/weekly-roommate-chore-scheduling/SKILL.md` — canonical scheduling Skill.
+- `scripts/sync-roomie-skill.mjs` — synchronizes the Skill bundle.
+- `supabase/history/` and `scripts/stage-scheduler-migration-replay.mjs` — recorded planning SQL and isolated replay helper.
+- `docs/hybrid-scheduler-deployment.md` — migration history, deployment, and acceptance guidance.
+- `docs/database-design.md` and `docs/agent-foundation.md` — database and agent design.
+- `.env.example` — public URL and placeholder for the publishable key. Keep real local values in ignored `.env.local`.
 
 ## 3. How the agent works
 
@@ -63,27 +52,27 @@ The agent should turn a household's chores, roommate availability, chore prefere
 
 ### Skill
 
-The Skill is `weekly-roommate-chore-scheduling`, created with the BUS4498 Skill Builder and stored at `agent/skills/weekly-roommate-chore-scheduling/SKILL.md`. It requires a weekly schedule marked **DRAFT FOR REVIEW**, assignment and due-date details, reasoning, workload totals, conflicts, and unassigned chores. It says to ask for missing essential information, never invent facts, never finalize without human approval, and never send reminders or add Google Calendar events without approval.
+The Skill is `weekly-roommate-chore-scheduling`, created with the BUS4498 Skill Builder and stored at `agent/skills/weekly-roommate-chore-scheduling/SKILL.md`. It requires a weekly schedule marked **DRAFT FOR REVIEW**, assignment and due-date details, reasoning, workload totals, conflicts, and unassigned chores. It says to ask for missing essential information, never invent facts, never finalize without human approval, and never take external actions without explicit human approval.
 
-The canonical file is synchronized into the server bundle with:
+The scheduler checks complete candidate schedules before the model selects and explains one. The canonical file is synchronized into the server bundle with:
 
 ```bash
 npm run skill:sync
 ```
 
-The server-side function reads the bundled Skill from a trusted file on every generation request and calculates a SHA-256 hash. The hash and Skill name are recorded in `agent_runs` and `plans`. The browser cannot provide replacement `skill` or `instructions` fields; the function rejects those fields.
+The server-side function loads the bundled Skill and calculates a SHA-256 hash. The hash and Skill name are recorded in `agent_runs` and `plans`. The browser cannot provide replacement `skill` or `instructions` fields; the function rejects those fields.
 
 ### External tools and services
 
 - **Supabase Auth/Data API:** email/password identity, profiles, households, membership, RLS, and explicit Data API grants.
-- **Supabase Edge Functions:** intended server boundary for the planner; the current function is a non-deployed foundation.
-- **OpenAI Responses API:** referenced by the Edge Function as the future AI model provider. The provider key must be a Supabase Secret, never a frontend variable or GitHub file.
+- **Supabase Edge Functions:** the deployed planner and email functions enforce server-side authorization.
+- **OpenAI Responses API:** evaluates scheduling tradeoffs. The provider key must be a Supabase Secret, never a frontend variable or GitHub file.
 - **BUS4498 Skill Builder:** source of the versioned scheduling Skill.
-- **Google Calendar:** future integration named by the Skill and design documents; no calendar connection or event-writing code exists yet.
+- **Resend:** email delivery uses the `send-roomie-email` Supabase Edge Function with server-side approval and duplicate-send controls.
 
 ### Memory
 
-Memory across sessions is a design requirement, not a completed feature. `docs/database-design.md` proposes an `agent_memories` table with explicit household/private scope, owner, source, retention, and deletion/archive behavior. The current planning migration does not create that table. Previous chore assignments in `chore_assignments` are intended to provide planning history and fairness context, but that table is also in the unapplied planning migration.
+Memory across sessions is a design requirement, not a completed feature. `docs/database-design.md` proposes an `agent_memories` table with explicit household/private scope, owner, source, retention, and deletion/archive behavior. Previous assignments in `chore_assignments` provide planning history and fairness context.
 
 ### Human checkpoints
 
@@ -92,9 +81,9 @@ The safety flow is:
 1. The server generates a `draft` plan.
 2. Roommates review and edit it.
 3. An authorized member approves or rejects it.
-4. Only an approved plan may enter calendar synchronization.
+4. Only explicitly approved content may be sent through external services.
 
-The planning migration defines a `review_plan` RPC for owner/admin approval or rejection, but that migration has not been applied to the hosted Supabase project. Therefore, the approval workflow is not yet deployed or usable in the live application. Calendar sync, reminder sending, and approved-plan writes also remain undeployed.
+The deployed `review_plan` RPC allows an active household owner or admin to approve or reject a draft. The availability migration checks the plan again at approval. Email approval and delivery use their separate implemented flow.
 
 ### Key decisions and reasons
 
@@ -104,65 +93,33 @@ The planning migration defines a `review_plan` RPC for owner/admin approval or r
 - Add explicit grants as well as RLS because this Supabase project uses opt-in Data API exposure for new tables.
 - Load Skill instructions on the server, not from browser input, so a client cannot change the agent's rules.
 - Record the Skill hash per run so a draft can be traced to the exact instructions used.
-- Keep AI and calendar credentials server-side.
+- Keep AI and email credentials server-side.
 - Keep generated plans as drafts until a human reviews them.
 - Preserve the existing UI design while adding only the backend test controls needed so far.
 
 ## 4. Where things stand
 
-### Confirmed working or present
+### Confirmed
 
-- The repository is connected to the GitHub `origin` remote above.
-- Commit `61b6d87` is on `origin/main`; the local branch was verified synchronized after the push.
-- The repository contains the starter UI, the first Supabase migrations, the planning migration, the canonical Skill, its bundled copy, the sync script, and the Edge Function foundation.
-- The first two migrations are documented as applied to Supabase project `qxrxoqxlzmqcbladauqu`. They create `profiles`, `households`, and `household_members`, enable RLS, and support signed-in household creation.
-- `.gitignore` excludes `.env.local` and other local credential/environment files. The repository contains only `.env.example` with a placeholder value.
-- Static inspection confirms the Edge Function loads the bundled Skill per request, records its hash, rejects browser-supplied Skill instructions, validates household-scoped input, and only writes draft plans.
-- The current Git worktree was clean when this handoff was created.
+- All eleven repository migrations match the Roomie Staging ledger after normalizing whitespace and comments. The latest dry run has no pending migrations.
+- The scheduler and Resend Edge Functions are active with JWT verification enabled.
+- The team confirmed live schedule generation, human approval, and dashboard assignment display.
+- Scheduler and email unit tests, the Edge Function type check, build, and lint passed during the latest review.
+- The local historical planning migration was restored to the SQL recorded in staging. The isolated replay helper checks the migration manifest before staging a fresh local replay.
 
-### Unfinished or not confirmed
+### Remaining work
 
-- **Public deployment:** no public app URL is recorded; deployment status is unknown.
-- **Planning database:** the planning migration is version-controlled but documented as not applied to the hosted Supabase project.
-- **AI generation:** the Edge Function is not deployed, and the required provider secrets are not confirmed as configured. End-to-end AI generation has not been confirmed.
-- **Planning inputs:** there is no completed UI/workflow for entering chores, recurring/date-specific availability, preferences, or assignment history.
-- **Memory:** `agent_memories` is only proposed; no memory persistence or retention controls are implemented.
-- **Invitations:** roommate invitation/acceptance flow is deferred.
-- **Review workflow:** draft display, editing, approval, rejection, authorization, and audit behavior need implementation.
-- **Calendar:** OAuth, server-side token storage, idempotent event creation, and calendar event records are not implemented.
-- **Reminders:** not implemented and must remain blocked until approval rules are in place.
-- **Two-household isolation test:** the policies and grants are present in code, but no completed two-user hosted test result is recorded in the repository.
+- Release the matching frontend through the team's normal process. The existing Pages workflow uses the verified public publishable key.
+- Test cross-household isolation with designated test accounts when authorized.
+- Persistent agent memory remains proposed. Google Calendar OAuth and external event synchronization are not used.
+- Resend delivery requires the approved recipient and sender configuration described in the README.
 
-### Test cases and results
+## 5. Next steps
 
-| Test | Result | Evidence or next check |
-| --- | --- | --- |
-| Local branch clean and synchronized with GitHub | Passed at handoff creation | `main` matched `origin/main` at `61b6d87`; no uncommitted changes were reported. |
-| Repository secret/environment audit before push | Passed | `.env.local` and credential files were excluded; only `.env.example` and placeholder text were present. |
-| Local demo-mode startup | Supported by code/docs; latest runtime result not recorded here | Run `npm install`, then `npm run dev`, and open the Vite URL. |
-| Supabase Auth sign-up/sign-in | UI and database foundation present; latest end-to-end result not recorded here | Configure local `.env.local`, ensure Auth email settings are known, then test with a non-sensitive test account. |
-| Signed-in user creates a household and becomes owner | Migration/RPC and UI are present; hosted result is not independently recorded here | Run the auth test, create a household, and verify the membership row. |
-| Different household cannot read another household | RLS policy design is present; executed two-user result is not recorded | Test with two separate accounts and two households; verify cross-household reads return no rows/errors as intended. |
-| Skill loaded on every generation request and hash recorded | Confirmed by static code inspection and docs; hosted end-to-end result not recorded | Deploy/apply the planning foundation only after review, then invoke the function and inspect the returned hash and `agent_runs`. |
-| Missing planning inputs produce `needs_input` | Implemented in the function source; hosted execution not confirmed | Test with no chores, missing availability/preferences, and unconfirmed empty history. |
-| Draft-only safety boundary | Confirmed in source/design; approval/calendar behavior is not implemented | Verify the function creates only `draft` data and has no calendar/reminder side effects. |
-
-## 5. Next steps for the final deliverable due Dec. 18
-
-The order below follows the current foundation and the safety boundaries already chosen.
-
-1. Transfer GitHub ownership/access to the personal account and verify the new account can clone, push, and manage repository settings. Do not expose or rotate credentials in chat.
-2. Identify and record the real public deployment URL, if one exists; otherwise decide where the final demo will run.
-3. Confirm the first two Supabase migrations and Auth settings in the personal Supabase project. Keep the project ref and URL aligned with the local `.env.example`/`.env.local` setup.
-4. Apply and verify `20261209051226_roomie_planning_agent_foundation.sql` only after reviewing its RLS, explicit grants, and draft-only constraints.
-5. Add safe app workflows for household chores, roommate availability, chore preferences, and assignment history. Keep all rows household-scoped and test RLS with two accounts.
-6. Decide and implement the memory model, including household/private scope, visibility, retention, and deletion/archive controls. Add a versioned migration and explicit grants/RLS.
-7. Synchronize the canonical Skill, deploy the Edge Function, and configure the server-only provider secret names through Supabase Secrets. Never put provider secrets in `.env.local`, frontend code, or Git.
-8. Test draft generation with complete inputs and with missing inputs. Confirm the response is `DRAFT FOR REVIEW`, the Skill hash is recorded, known IDs/dates are respected, and no calendar/reminder side effect occurs.
-9. Build the review queue and edit flow. Enforce that only an authorized household member can approve/reject and that the AI cannot bypass this checkpoint.
-10. Add calendar OAuth and server-side token handling only after approval is working. Create events idempotently and record mappings in `calendar_events`.
-11. Run the final checks: build, auth, household creation, cross-household isolation, input validation, Skill synchronization/hash traceability, draft review, rejection, approval, and calendar safety.
-12. Update `README.md` and this handoff with the real deployment status, test results, and any remaining limitations before the Dec. 18 submission.
+1. Review the pending Git changes and keep local credentials and temporary files excluded.
+2. Review the migration dry run against the confirmed staging project before any future deployment. Stop if unexpected migrations appear.
+3. Run `npm run skill:sync`, `npm test`, `npm run build`, and `npm run lint` before releasing changes.
+4. Verify the matching frontend, plan approval, built-in availability calendar, and Resend preview using authorized test accounts. Sending an email requires separate human approval.
 
 ## 6. Setup, accounts, and secret storage
 
@@ -171,11 +128,11 @@ Only secret names are listed here; no key or password belongs in this file.
 | Service/account | Use | Secret names and storage |
 | --- | --- | --- |
 | GitHub personal/team account | Public source repository and collaboration | GitHub authentication is handled outside the repository by the user's Git credential manager, browser login, or GitHub CLI. The exact personal-account setup is **not confirmed**. No GitHub token belongs in the repo. |
-| Supabase project `roomie-chore-planner` | Auth, Postgres/Data API, RLS, migrations, and future Edge Functions | `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` belong in local `.env.local`, which is ignored by Git. The URL is also in `.env.example`; the publishable key value is not. |
-| Supabase Edge Functions | Server-side planning boundary | `OPENAI_API_KEY` and `OPENAI_MODEL` are intended to be stored in Supabase Edge Function Secrets. Their configuration is **not confirmed**. |
-| OpenAI API | Future model call from the Edge Function | Uses the server-side `OPENAI_API_KEY`; never expose it in frontend code or GitHub. |
-| Google Calendar | Future approved-plan event creation | OAuth refresh/access tokens must be server-side or encrypted server-side storage. Provider, secret names, and storage implementation are **not yet decided**. |
-| Supabase service role | Trusted server-only writes from the future Edge Function for plans and agent-run audit records | The `SUPABASE_SERVICE_ROLE_KEY` must remain in Supabase's server environment and must never be used in frontend code. Its hosted configuration is **not confirmed** and it is not present in the repository. |
+| Roomie Staging Supabase | Auth, Postgres/Data API, RLS, migrations, and Edge Functions | Local values belong in ignored `.env.local`. The Pages workflow contains the verified public publishable key. Private credentials remain in Supabase Secrets. |
+| Supabase Edge Functions | Server-side planning boundary | `OPENAI_API_KEY` and `OPENAI_MODEL` are intended to be stored in Supabase Edge Function Secrets. The names were confirmed present in staging. Values remain private. |
+| OpenAI API | Model calls from the Edge Function | Uses the server-side `OPENAI_API_KEY`; never expose it in frontend code or GitHub. |
+| Resend | Approved household email delivery | `RESEND_API_KEY` is stored in Supabase Edge Function Secrets and must never be exposed in frontend code or GitHub. |
+| Supabase service role | Trusted server-only writes from the Edge Function for plans and agent-run audit records | The `SUPABASE_SERVICE_ROLE_KEY` must remain in Supabase's server environment and must never be used in frontend code. It is supplied by the server environment and must never be committed. |
 
 User passwords are entered into Supabase Auth by the user and must not be copied into this handoff, committed, or pasted into chat.
 

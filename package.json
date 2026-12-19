@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test": "node --test src/data/fairness.test.js src/data/liveData.test.js src/data/accountability.test.js src/data/chorePresets.test.js supabase/functions/generate-chore-plan/scheduling.test.js supabase/functions/generate-chore-plan/planningInsights.test.js supabase/functions/send-roomie-email/approvalPayload.test.js supabase/functions/send-roomie-email/reminderPolicy.test.js",
+    "benchmark:scheduling": "node scripts/benchmark-scheduling.mjs",
     "preview": "vite preview",
     "skill:sync": "node scripts/sync-roomie-skill.mjs"
   },

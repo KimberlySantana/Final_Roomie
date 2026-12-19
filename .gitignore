@@ -8,10 +8,33 @@ coverage/
 .env.*
 !.env.example
 *.local
+*.env
+.envrc
+.envrc.*
+.netrc
+.npmrc
+!supabase/functions/generate-chore-plan/.npmrc
+
+# Private keys and service-account credentials
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials*.json
+*service-account*.json
+*service_account*.json
+*secrets*.json
+*api-key*.json
+.secrets
+.secrets.*
 
 # Supabase local development files
 .supabase/
 supabase/.temp/
+supabase/.branches/
 
 # Local documents that must stay on this computer
 AgentAIFinalDocuments/
@@ -19,6 +42,9 @@ AgentAIFinalDocuments/
 # Operating-system files
 .DS_Store
 Thumbs.db
+.vite/
+*.tsbuildinfo
+*.log
 
 # Local editor settings
 .vscode/*

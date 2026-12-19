@@ -1,12 +1,12 @@
 # Roomie server-side chore-planning foundation
 
-Status: local foundation only. The planning migration and Edge Function have not been deployed or applied to the hosted project.
+Status: the planning and availability migrations and scheduler Edge Function are deployed to Roomie Staging. The team confirmed live generation, approval, and dashboard assignment display.
 
 ## Skill loading
 
 The canonical instructions are in `agent/skills/weekly-roommate-chore-scheduling/SKILL.md`.
 
-The Edge Function bundle contains a synchronized copy at `supabase/functions/generate-chore-plan/skill/SKILL.md`. `loadSkill()` reads that file during every generation request and computes a SHA-256 hash. The hash is stored in both `agent_runs.skill_hash` and `plans.skill_hash` so a draft can be traced to the exact Skill content used.
+The Edge Function bundle contains a synchronized copy at `supabase/functions/generate-chore-plan/skill/SKILL.md`. `loadSkill()` reads that file or falls back to the synchronized TypeScript copy. It computes a SHA-256 hash stored in `agent_runs.skill_hash` and `plans.skill_hash` so a draft can be traced to the exact Skill content used.
 
 The browser request cannot provide `skill` or `instructions`; the function rejects those fields and never treats browser text as agent instructions.
 
@@ -14,7 +14,7 @@ Use `npm run skill:sync` after changing the canonical Skill and before local ser
 
 ## Required planning data
 
-The existing database only has identity and household membership. The planning migration adds empty tables for:
+The planning migration adds household-scoped tables for:
 
 - `chores`: name, description, frequency, estimated effort, and active state.
 - `availability`: each roommate's weekday/time windows and timezone.
@@ -43,6 +43,12 @@ The function does not invent missing inputs. It returns `needs_input` when there
 }
 ```
 
-The model receives only data authorized for the active household. Its structured output must be marked `DRAFT FOR REVIEW`, reference known chore/member IDs, and include assignments, rationales, workload totals, conflicts, and unassigned chores. The function validates those references and dates before writing `plans` and `plan_assignments`.
+The model receives only data authorized for the active household. It selects a complete server-validated candidate schedule and explains each undecided task, or requests clarification. The function validates the selection before writing draft `plans` and `plan_assignments`.
 
 The migration includes a `review_plan` RPC. Only an active household owner or admin can approve or reject a draft/pending-review plan; direct client updates to plan metadata and status are not granted. There is still no calendar provider, reminder sender, or calendar-event write in this foundation.
+
+The deployed [weekly voting and fairness backend update](weekly-voting-fairness.md)
+adds advisory votes and revision-aware review, and includes recent difficulty,
+avoidance and reassignment history in scheduler decisions. The weekly voting
+migration and scheduler are deployed. The matching frontend is included in this
+repository.

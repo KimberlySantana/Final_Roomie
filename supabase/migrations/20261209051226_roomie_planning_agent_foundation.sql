@@ -1,3 +1,7 @@
+-- Applied SQL recorded by Roomie Staging for migration 20261209051226.
+-- Reference for isolated replay only. Do not apply to the linked project.
+-- Captured read-only from supabase_migrations.schema_migrations on 2026-12-18.
+
 -- Roomie planning and server-agent foundation.
 -- This migration creates empty, household-scoped storage for the Skill's
 -- required inputs and draft-only outputs. It does not create calendar events.
@@ -20,7 +24,8 @@ as $$
         and target.user_id = target_user_id
         and target.status = 'active'
     );
-$$;
+$$
+;
 
 -- Planning rows that belong to a person are retained for audit/history when
 -- that person leaves. Their personal availability and preferences are hidden
@@ -42,7 +47,8 @@ as $$
       and member.user_id = target_user_id
       and member.status = 'active'
   );
-$$;
+$$
+;
 
 create table public.chores (
   id uuid primary key default gen_random_uuid(),
@@ -58,7 +64,8 @@ create table public.chores (
   foreign key (household_id, created_by)
     references public.household_members (household_id, user_id)
     on delete restrict
-);
+)
+;
 
 create table public.availability (
   id uuid primary key default gen_random_uuid(),
@@ -73,7 +80,8 @@ create table public.availability (
   foreign key (household_id, user_id)
     references public.household_members (household_id, user_id)
     on delete cascade
-);
+)
+;
 
 create table public.chore_preferences (
   id uuid primary key default gen_random_uuid(),
@@ -91,7 +99,8 @@ create table public.chore_preferences (
   foreign key (chore_id, household_id)
     references public.chores (id, household_id)
     on delete cascade
-);
+)
+;
 
 create table public.plans (
   id uuid primary key default gen_random_uuid(),
@@ -113,7 +122,8 @@ create table public.plans (
   foreign key (household_id, created_by)
     references public.household_members (household_id, user_id)
     on delete restrict
-);
+)
+;
 
 create table public.plan_assignments (
   id uuid primary key default gen_random_uuid(),
@@ -135,54 +145,35 @@ create table public.plan_assignments (
   foreign key (household_id, assignee_id)
     references public.household_members (household_id, user_id)
     on delete restrict
-);
+)
+;
 
-
--- Roomie Google Calendar integration
--- Google credentials and event records are backend-only.
-
-create table public.google_calendar_connections (
+create table public.chore_assignments (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null unique references auth.users(id) on delete cascade,
-  google_email text,
-  google_subject text not null unique,
-  refresh_token_ciphertext text not null,
-  refresh_token_iv text not null,
-  encryption_key_version smallint not null default 1,
-  connection_status text not null default 'connected'
-    check (connection_status in ('connected', 'revoked', 'error')),
-  last_error text,
-  connected_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table public.google_calendar_events (
-  id uuid primary key default gen_random_uuid(),
-  assignment_id uuid not null unique
-    references public.chore_assignments(id) on delete restrict,
-  google_event_id text,
-  calendar_id text not null default 'primary',
-  sync_status text not null default 'pending'
-    check (sync_status in ('pending', 'synced', 'failed')),
-  last_error text,
-  synced_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique (calendar_id, google_event_id)
-);
-
-alter table public.google_calendar_connections enable row level security;
-alter table public.google_calendar_events enable row level security;
-
-revoke all on public.google_calendar_connections from public, anon, authenticated;
-revoke all on public.google_calendar_events from public, anon, authenticated;
-
-grant all privileges on public.google_calendar_connections to service_role;
-grant all privileges on public.google_calendar_events to service_role;
-
-create index google_calendar_events_sync_status_idx
-  on public.google_calendar_events(sync_status);
-);
+  household_id uuid not null references public.households (id) on delete cascade,
+  chore_id uuid not null,
+  assignee_id uuid not null references auth.users (id) on delete restrict,
+  plan_id uuid,
+  due_date date not null,
+  status text not null default 'assigned' check (status in ('assigned', 'completed', 'skipped', 'missed')),
+  effort_minutes integer not null check (effort_minutes between 1 and 1440),
+  recorded_by uuid not null references auth.users (id) on delete restrict,
+  completed_at timestamptz,
+  created_at timestamptz not null default timezone('utc', now()),
+  foreign key (chore_id, household_id)
+    references public.chores (id, household_id)
+    on delete restrict,
+  foreign key (plan_id, household_id)
+    references public.plans (id, household_id)
+    on delete restrict,
+  foreign key (household_id, assignee_id)
+    references public.household_members (household_id, user_id)
+    on delete restrict,
+  foreign key (household_id, recorded_by)
+    references public.household_members (household_id, user_id)
+    on delete restrict
+)
+;
 
 create table public.agent_runs (
   id uuid primary key default gen_random_uuid(),
@@ -206,15 +197,29 @@ create table public.agent_runs (
   foreign key (plan_id, household_id)
     references public.plans (id, household_id)
     on delete restrict
-);
+)
+;
 
-create index chores_household_active_idx on public.chores (household_id, active);
-create index availability_household_user_idx on public.availability (household_id, user_id, weekday);
-create index chore_preferences_household_user_idx on public.chore_preferences (household_id, user_id);
-create index plans_household_status_idx on public.plans (household_id, status, week_start);
-create index plan_assignments_household_due_idx on public.plan_assignments (household_id, due_date);
-create index chore_assignments_household_due_idx on public.chore_assignments (household_id, due_date desc);
-create index agent_runs_household_started_idx on public.agent_runs (household_id, started_at desc);
+create index chores_household_active_idx on public.chores (household_id, active)
+;
+
+create index availability_household_user_idx on public.availability (household_id, user_id, weekday)
+;
+
+create index chore_preferences_household_user_idx on public.chore_preferences (household_id, user_id)
+;
+
+create index plans_household_status_idx on public.plans (household_id, status, week_start)
+;
+
+create index plan_assignments_household_due_idx on public.plan_assignments (household_id, due_date)
+;
+
+create index chore_assignments_household_due_idx on public.chore_assignments (household_id, due_date desc)
+;
+
+create index agent_runs_household_started_idx on public.agent_runs (household_id, started_at desc)
+;
 
 create or replace function private.is_household_admin(target_household_id uuid)
 returns boolean
@@ -232,7 +237,8 @@ as $$
         and member.status = 'active'
         and member.role in ('owner', 'admin')
     );
-$$;
+$$
+;
 
 -- Approval is deliberately exposed as a narrow server-side database action.
 -- Clients cannot update plans directly or choose an arbitrary status.
@@ -297,41 +303,60 @@ begin
 
   return reviewed_plan;
 end;
-$$;
+$$
+;
 
-alter table public.chores enable row level security;
-alter table public.availability enable row level security;
-alter table public.chore_preferences enable row level security;
-alter table public.plans enable row level security;
-alter table public.plan_assignments enable row level security;
-alter table public.chore_assignments enable row level security;
-alter table public.agent_runs enable row level security;
+alter table public.chores enable row level security
+;
+
+alter table public.availability enable row level security
+;
+
+alter table public.chore_preferences enable row level security
+;
+
+alter table public.plans enable row level security
+;
+
+alter table public.plan_assignments enable row level security
+;
+
+alter table public.chore_assignments enable row level security
+;
+
+alter table public.agent_runs enable row level security
+;
 
 create policy "Housemates can view basic profiles"
   on public.profiles for select
   to authenticated
-  using ((select auth.uid()) = id or private.is_user_in_same_household(id));
+  using ((select auth.uid()) = id or private.is_user_in_same_household(id))
+;
 
 create policy "Members can view household chores"
   on public.chores for select
   to authenticated
-  using (private.is_household_member(household_id));
+  using (private.is_household_member(household_id))
+;
 
 create policy "Household admins can create household chores"
   on public.chores for insert
   to authenticated
-  with check (private.is_household_admin(household_id) and (select auth.uid()) = created_by);
+  with check (private.is_household_admin(household_id) and (select auth.uid()) = created_by)
+;
 
 create policy "Household admins can update household chores"
   on public.chores for update
   to authenticated
   using (private.is_household_admin(household_id))
-  with check (private.is_household_admin(household_id));
+  with check (private.is_household_admin(household_id))
+;
 
 create policy "Household admins can delete household chores"
   on public.chores for delete
   to authenticated
-  using (private.is_household_admin(household_id));
+  using (private.is_household_admin(household_id))
+;
 
 create policy "Members can view household availability"
   on public.availability for select
@@ -339,7 +364,8 @@ create policy "Members can view household availability"
   using (
     private.is_household_member(household_id)
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can create their own availability"
   on public.availability for insert
@@ -348,7 +374,8 @@ create policy "Users can create their own availability"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can update their own availability"
   on public.availability for update
@@ -362,7 +389,8 @@ create policy "Users can update their own availability"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can delete their own availability"
   on public.availability for delete
@@ -371,7 +399,8 @@ create policy "Users can delete their own availability"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Members can view household preferences"
   on public.chore_preferences for select
@@ -379,7 +408,8 @@ create policy "Members can view household preferences"
   using (
     private.is_household_member(household_id)
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can create their own chore preferences"
   on public.chore_preferences for insert
@@ -388,7 +418,8 @@ create policy "Users can create their own chore preferences"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can update their own chore preferences"
   on public.chore_preferences for update
@@ -402,7 +433,8 @@ create policy "Users can update their own chore preferences"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Users can delete their own chore preferences"
   on public.chore_preferences for delete
@@ -411,17 +443,20 @@ create policy "Users can delete their own chore preferences"
     private.is_household_member(household_id)
     and (select auth.uid()) = user_id
     and private.is_active_household_member(household_id, user_id)
-  );
+  )
+;
 
 create policy "Members can view household plans"
   on public.plans for select
   to authenticated
-  using (private.is_household_member(household_id));
+  using (private.is_household_member(household_id))
+;
 
 create policy "Members can view plan assignments"
   on public.plan_assignments for select
   to authenticated
-  using (private.is_household_member(household_id));
+  using (private.is_household_member(household_id))
+;
 
 create policy "Plan creators and admins can create unapproved plan assignments"
   on public.plan_assignments for insert
@@ -445,7 +480,8 @@ create policy "Plan creators and admins can create unapproved plan assignments"
         and c.active
     )
     and private.is_active_household_member(plan_assignments.household_id, plan_assignments.assignee_id)
-  );
+  )
+;
 
 create policy "Plan creators and admins can update unapproved plan assignments"
   on public.plan_assignments for update
@@ -482,7 +518,8 @@ create policy "Plan creators and admins can update unapproved plan assignments"
         and c.active
     )
     and private.is_active_household_member(plan_assignments.household_id, plan_assignments.assignee_id)
-  );
+  )
+;
 
 create policy "Plan creators and admins can delete unapproved plan assignments"
   on public.plan_assignments for delete
@@ -499,12 +536,14 @@ create policy "Plan creators and admins can delete unapproved plan assignments"
           or private.is_household_admin(plan_assignments.household_id)
         )
     )
-  );
+  )
+;
 
 create policy "Members can view assignment history"
   on public.chore_assignments for select
   to authenticated
-  using (private.is_household_member(household_id));
+  using (private.is_household_member(household_id))
+;
 
 create policy "Users can record their household assignment history"
   on public.chore_assignments for insert
@@ -512,7 +551,8 @@ create policy "Users can record their household assignment history"
   with check (
     private.is_household_member(household_id)
     and (select auth.uid()) = recorded_by
-  );
+  )
+;
 
 create policy "Users can update their recorded assignment history"
   on public.chore_assignments for update
@@ -524,46 +564,75 @@ create policy "Users can update their recorded assignment history"
   with check (
     private.is_household_member(household_id)
     and (select auth.uid()) = recorded_by
-  );
+  )
+;
 
 create policy "Users can delete their recorded assignment history"
   on public.chore_assignments for delete
   to authenticated
-  using (private.is_household_member(household_id) and (select auth.uid()) = recorded_by);
+  using (private.is_household_member(household_id) and (select auth.uid()) = recorded_by)
+;
 
 create policy "Members can view agent runs"
   on public.agent_runs for select
   to authenticated
-  using (private.is_household_member(household_id));
+  using (private.is_household_member(household_id))
+;
 
 -- The project uses explicit Data API exposure. Do not grant anon access to
 -- household planning data. Plan and agent-run writes are server-only so the
 -- client cannot forge Skill hashes, model provenance, or execution status.
-grant usage on schema public to authenticated;
+grant usage on schema public to authenticated
+;
 
 revoke all on table public.chores, public.availability, public.chore_preferences,
   public.plans, public.plan_assignments, public.chore_assignments, public.agent_runs
-  from anon, public;
+  from anon, public
+;
 
 grant select on public.chores, public.availability, public.chore_preferences,
-  public.plans, public.plan_assignments, public.chore_assignments, public.agent_runs to authenticated;
+  public.plans, public.plan_assignments, public.chore_assignments, public.agent_runs to authenticated
+;
+
 grant insert, update, delete on public.chores, public.availability, public.chore_preferences,
-  public.plan_assignments, public.chore_assignments to authenticated;
-revoke insert, update, delete on public.plans, public.agent_runs from authenticated;
+  public.plan_assignments, public.chore_assignments to authenticated
+;
+
+revoke insert, update, delete on public.plans, public.agent_runs from authenticated
+;
 
 grant select, insert, update, delete on public.chores, public.availability, public.chore_preferences,
-  public.plans, public.plan_assignments, public.chore_assignments, public.agent_runs to service_role;
+  public.plans, public.plan_assignments, public.chore_assignments, public.agent_runs to service_role
+;
 
-revoke all on function private.is_user_in_same_household(uuid) from anon, public;
-revoke all on function private.is_active_household_member(uuid, uuid) from anon, public;
-revoke all on function private.is_household_admin(uuid) from anon, public;
-grant execute on function private.is_user_in_same_household(uuid) to authenticated;
-grant execute on function private.is_active_household_member(uuid, uuid) to authenticated;
-grant execute on function private.is_household_admin(uuid) to authenticated;
-revoke all on function public.review_plan(uuid, text, text) from anon, public;
-grant execute on function public.review_plan(uuid, text, text) to authenticated;
+revoke all on function private.is_user_in_same_household(uuid) from anon, public
+;
+
+revoke all on function private.is_active_household_member(uuid, uuid) from anon, public
+;
+
+revoke all on function private.is_household_admin(uuid) from anon, public
+;
+
+grant execute on function private.is_user_in_same_household(uuid) to authenticated
+;
+
+grant execute on function private.is_active_household_member(uuid, uuid) to authenticated
+;
+
+grant execute on function private.is_household_admin(uuid) to authenticated
+;
+
+revoke all on function public.review_plan(uuid, text, text) from anon, public
+;
+
+grant execute on function public.review_plan(uuid, text, text) to authenticated
+;
 
 -- RLS controls which profile rows are visible; column privileges additionally
 -- prevent housemates from reading internal timestamps or other future fields.
-revoke select on table public.profiles from authenticated;
-grant select (id, display_name, timezone) on table public.profiles to authenticated;
+revoke select on table public.profiles from authenticated
+;
+
+grant select (id, display_name, timezone) on table public.profiles to authenticated
+;

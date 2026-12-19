@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Brand, Icon } from './Shared'
+import { chorePresets } from '../data/chorePresets.js'
 
 function AuthShell({ eyebrow, title, description, children, footer }) {
   return <div className="auth-page"><div className="auth-card panel"><Brand /><p className="eyebrow auth-eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="auth-description">{description}</p>}{children}{footer && <div className="auth-footer">{footer}</div>}</div></div>
@@ -64,6 +65,7 @@ export function AuthScreen({ supabase, onExploreDemo }) {
 export function HouseholdSetup({ onCreate, onJoin, onSignOut, userEmail }) {
   const [householdName, setHouseholdName] = useState('')
   const [inviteCode, setInviteCode] = useState('')
+  const [starterKeys, setStarterKeys] = useState([])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
 
@@ -79,8 +81,17 @@ export function HouseholdSetup({ onCreate, onJoin, onSignOut, userEmail }) {
     description="Start a new household, or join your roommates with the invite code they share with you."
     footer={<><span className="auth-signed-in">Signed in as {userEmail}</span><button type="button" className="text-button" onClick={onSignOut}>Sign out</button></>}
   >
-    <form className="auth-form" onSubmit={(event) => { event.preventDefault(); run(() => onCreate(householdName.trim())) }}>
+    <form className="auth-form" onSubmit={(event) => { event.preventDefault(); run(() => onCreate(householdName.trim(), starterKeys)) }}>
       <label className="form-field"><span>New household name</span><input value={householdName} onChange={(event) => setHouseholdName(event.target.value)} placeholder="e.g. Sunset House" maxLength={80} required /></label>
+      <details>
+        <summary>Optional starter chores</summary>
+        <p className="auth-description">Choose any to add as unassigned chores. You can edit them later.</p>
+        {chorePresets.map((preset) => <label className="planning-confirm" key={preset.key}>
+          <input type="checkbox" checked={starterKeys.includes(preset.key)} onChange={(event) => setStarterKeys((keys) =>
+            event.target.checked ? [...keys, preset.key] : keys.filter((key) => key !== preset.key))} />
+          {preset.title} · {preset.minutes} min weekly
+        </label>)}
+      </details>
       <button type="submit" className="primary-button" disabled={busy}>Create household <Icon name="plus" size={15} /></button>
     </form>
     <div className="auth-divider"><span>or</span></div>

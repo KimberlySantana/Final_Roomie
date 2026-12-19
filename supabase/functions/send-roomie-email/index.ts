@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "jsr:@supabase/supabase-js@2"
 import { approvalPayloadHash, canApproveProposal, canSendApprovedProposal, canonicalRecipients, existingDeliveryAction, resendResponseAction, sha256 } from "./approvalPayload.js"
+import { canManageReminder, relatedChoreName, reminderFingerprint, reminderSource } from "./reminderPolicy.js"
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json" }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors })
@@ -22,17 +23,39 @@ Deno.serve(async (req) => {
   let input: Record<string, unknown>
   try { input = await req.json() } catch { return reply({ message: "Invalid request." }, 400) }
   const householdId = typeof input.household_id === "string" ? input.household_id : ""
-  const kind = input.kind === "approved_schedule" ? "approved_schedule" : input.kind === "chore_assignments" ? "chore_assignments" : null
+  const kind = input.kind === "approved_schedule" ? "approved_schedule" : input.kind === "chore_assignments" ? "chore_assignments" : input.kind === "chore_reminder" ? "chore_reminder" : null
   const action = input.action
-  if (!householdId || !kind || !["prepare", "approve", "reject", "send"].includes(String(action))) {
+  if (!householdId || !kind || !["prepare", "approve", "reject", "send", ...(kind === "chore_reminder" ? ["resume", "save"] : [])].includes(String(action))) {
     return reply({ message: "Household, email type, and valid action are required." }, 400)
   }
   const { data: membership } = await admin.from("household_members").select("role").eq("household_id", householdId).eq("user_id", user.id).eq("status", "active").maybeSingle()
-  if (!membership || !["owner", "admin"].includes(membership.role)) return reply({ message: "Only household owners and admins can manage email proposals." }, 403)
+  if (!membership) return reply({ message: "Active household membership required." }, 403)
+  const isAdmin = ["owner", "admin"].includes(membership.role)
+  const proposalId = typeof input.proposal_id === "string" ? input.proposal_id : ""
+  let proposal: { id: string; kind: string; source_key: string; source_fingerprint: string | null; status: string; payload_hash: string; created_by: string; subject: string; message: string } | null = null
+  if (action !== "prepare") {
+    if (!proposalId) return reply({ message: "A server-created proposal is required." }, 400)
+    const { data, error } = await admin.from("email_approval_proposals")
+      .select("id,kind,source_key,source_fingerprint,status,payload_hash,created_by,subject,message")
+      .eq("id", proposalId).eq("household_id", householdId).maybeSingle()
+    if (error || !data || data.kind !== kind) return reply({ message: "Email proposal not found." }, 404)
+    proposal = data
+  }
+  if (kind === "chore_reminder" ? !canManageReminder(membership.role, String(action), proposal, user.id) : !isAdmin) {
+    return reply({ message: "Only household owners and admins can approve or send emails." }, 403)
+  }
+  if (action === "reject") {
+    const { data: rejected, error } = await admin.from("email_approval_proposals").update({ status: "rejected", rejected_by: user.id, rejected_at: new Date().toISOString() })
+      .eq("id", proposalId).eq("household_id", householdId).in("status", isAdmin ? ["draft", "pending", "approved"] : ["draft", "pending"]).select("id").maybeSingle()
+    if (error || !rejected) return reply({ message: "This proposal can no longer be rejected." }, 409)
+    return reply({ status: "rejected" })
+  }
 
   let sourceKey = ""
   let contentLines: string[] = []
   let defaultSubject = ""
+  let sourceFingerprint: string | null = null
+  let reminderRecipient: string | null = null
   if (kind === "approved_schedule") {
     const planId = typeof input.plan_id === "string" ? input.plan_id : ""
     const { data: plan } = await admin.from("plans").select("id, status, week_start").eq("id", planId).eq("household_id", householdId).maybeSingle()
@@ -48,13 +71,33 @@ Deno.serve(async (req) => {
     contentLines = assignments.map((assignment) => `${names.get(assignment.chore_id) || "Chore"} — ${emailById.get(assignment.assignee_id) || "Roommate"} — due ${assignment.due_date}`)
     sourceKey = `plan:${plan.id}`
     defaultSubject = `Approved Roomie schedule · ${plan.week_start}`
+  } else if (kind === "chore_reminder") {
+    const assignmentId = typeof input.assignment_id === "string" ? input.assignment_id : ""
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignmentId)) {
+      return reply({ message: "A valid chore assignment is required." }, 400)
+    }
+    const { data: assignment, error } = await admin.from("chore_assignments")
+      .select("id,chore_id,assignee_id,due_date,status,chores(name)")
+      .eq("id", assignmentId).eq("household_id", householdId).maybeSingle()
+    if (error) return reply({ message: "Could not load the chore assignment." }, 500)
+    const source = reminderSource(assignment, new Date().toISOString().slice(0, 10))
+    if (!source || !assignment) return reply({ message: "Only open assigned chores can receive reminders." }, 409)
+    const { data: recipient, error: memberError } = await admin.from("household_members").select("user_id")
+      .eq("household_id", householdId).eq("user_id", assignment.assignee_id).eq("status", "active").maybeSingle()
+    if (memberError || !recipient) return reply({ message: "The assigned roommate is no longer active." }, 409)
+    reminderRecipient = recipient.user_id
+    sourceKey = source.sourceKey
+    sourceFingerprint = await reminderFingerprint(source)
+    contentLines = [`A friendly reminder about ${relatedChoreName(assignment.chores)}, due ${assignment.due_date}.`,
+      "If you need help or a swap, feel free to check in with the household."]
+    defaultSubject = `Roomie ${source.phase} reminder · ${relatedChoreName(assignment.chores)}`.slice(0, 180)
   } else {
     const { data: rows, error } = await admin.from("chore_assignments").select("id,chore_id,assignee_id,due_date,chores(name)").eq("household_id", householdId).eq("status", "assigned").order("due_date")
     if (error) return reply({ message: "Could not load chore assignments." }, 500)
     const { data: authUsers, error: usersError } = await admin.auth.admin.listUsers({ perPage: 1000 })
     if (usersError) return reply({ message: "Could not load household member details." }, 500)
     const emailById = new Map((authUsers.users || []).map((person) => [person.id, person.email || "Roommate"]))
-    contentLines = (rows || []).map((row) => `${row.chores?.name || "Chore"} — ${emailById.get(row.assignee_id) || "Roommate"} — due ${row.due_date}`)
+    contentLines = (rows || []).map((row) => `${relatedChoreName(row.chores)} — ${emailById.get(row.assignee_id) || "Roommate"} — due ${row.due_date}`)
     sourceKey = `assignments:${(rows || []).map((row) => row.id).sort().join(",")}`
     defaultSubject = "Roomie chore assignments and due dates"
   }
@@ -63,16 +106,27 @@ Deno.serve(async (req) => {
   const { data: memberRows, error: memberError } = await admin.from("household_members").select("user_id").eq("household_id", householdId).eq("status", "active")
   if (memberError) return reply({ message: "Could not load household members." }, 500)
   const memberIds = new Set((memberRows || []).map((row) => row.user_id))
-  const { data: authUsers, error: authUsersError } = await admin.auth.admin.listUsers({ perPage: 1000 })
-  if (authUsersError) return reply({ message: "Could not load household member emails." }, 500)
-  const allRecipients = canonicalRecipients((authUsers.users || []).filter((person) => memberIds.has(person.id) && person.email).map((person) => ({ id: person.id, email: person.email! })))
+  let allRecipients: Array<{ id: string; email: string }>
+  if (reminderRecipient) {
+    const { data, error } = await admin.auth.admin.getUserById(reminderRecipient)
+    if (error || !data.user?.email) return reply({ message: "The assigned roommate has no available email address." }, 409)
+    allRecipients = [{ id: data.user.id, email: data.user.email }]
+  } else {
+    const { data: authUsers, error: authUsersError } = await admin.auth.admin.listUsers({ perPage: 1000 })
+    if (authUsersError) return reply({ message: "Could not load household member emails." }, 500)
+    allRecipients = canonicalRecipients((authUsers.users || []).filter((person) => memberIds.has(person.id) && person.email).map((person) => ({ id: person.id, email: person.email! })))
+  }
   const requestedIds = Array.isArray(input.recipient_ids) ? [...new Set(input.recipient_ids.filter((id): id is string => typeof id === "string"))] : allRecipients.map((person) => person.id)
-  if (requestedIds.some((id) => !allRecipients.some((person) => person.id === id))) return reply({ message: "Recipients must be active members of this household." }, 403)
+  if (requestedIds.some((id) => !allRecipients.some((person) => person.id === id)) || (reminderRecipient && requestedIds.length !== 1)) {
+    return reply({ message: "Recipients must match the permitted household members." }, 403)
+  }
   const recipients = canonicalRecipients(allRecipients.filter((person) => requestedIds.includes(person.id)))
   if (!recipients.length) return reply({ message: "Select at least one household member with an email address." }, 409)
   const recipientIds = recipients.map((recipient) => recipient.id)
   const subject = typeof input.subject === "string" ? input.subject.trim().slice(0, 180) : defaultSubject
-  const message = typeof input.message === "string" ? input.message.trim().slice(0, 12000) : `Here is your household update:\n\n${contentLines.join("\n")}`
+  const message = typeof input.message === "string" ? input.message.trim().slice(0, 12000)
+    : kind === "chore_reminder" ? `Hi,\n\n${contentLines.join("\n\n")}\n\nThanks for helping keep the household running.\nRoomie`
+    : `Here is your household update:\n\n${contentLines.join("\n")}`
   if (!subject || !message) return reply({ message: "Subject and message cannot be empty." }, 400)
   const payloadHash = await approvalPayloadHash({ kind, sourceKey, recipients, subject, message })
   const dedupeKey = `${kind}:${sourceKey}`
@@ -84,10 +138,24 @@ Deno.serve(async (req) => {
   if (previousDeliveryError) return reply({ message: "Could not verify the previous email delivery status." }, 500)
 
   if (action === "prepare") {
+    if (kind === "chore_reminder") {
+      const { data: existing, error: existingError } = await admin.from("email_approval_proposals").select("id")
+        .eq("household_id", householdId).eq("kind", kind).eq("source_key", sourceKey)
+        .in("status", ["pending", "approved", "sending", "sent"]).limit(1)
+      if (existingError) return reply({ message: "Could not check existing reminders." }, 500)
+      if (existing?.length || ["sent", "sending"].includes(previousDelivery?.status || "")) {
+        return reply({ message: "A reminder for this chore and due-status phase already exists. Review the existing proposal." }, 409)
+      }
+    }
+    const initialStatus = kind === "chore_reminder" ? "draft" : "pending"
     const { data: proposal, error } = await admin.from("email_approval_proposals").insert({
-      household_id: householdId, kind, source_key: sourceKey, status: "pending",
+      household_id: householdId, kind, source_key: sourceKey, status: initialStatus,
+      source_fingerprint: sourceFingerprint,
       recipient_ids: recipientIds, recipients, subject, message, payload_hash: payloadHash, created_by: user.id,
     }).select("id").single()
+    if (error?.code === "23505" && kind === "chore_reminder") {
+      return reply({ message: "A reminder for this chore and due-status phase already exists. Ask a household admin to review it." }, 409)
+    }
     if (error) return reply({ message: "Could not create the email proposal." }, 500)
     const prior = previousDelivery ? {
       status: previousDelivery.status,
@@ -95,25 +163,34 @@ Deno.serve(async (req) => {
       requires_confirmation: previousDelivery.status === "failed" && !previousDelivery.failure_confirmed,
       error_message: previousDelivery.error_message,
     } : null
-    return reply({ proposal_id: proposal.id, recipients, subject, message, kind, status: "pending", previous_delivery: prior })
+    return reply({ proposal_id: proposal.id, recipients, subject, message, kind, status: initialStatus, previous_delivery: prior })
   }
 
-  const proposalId = typeof input.proposal_id === "string" ? input.proposal_id : ""
-  if (!proposalId) return reply({ message: "A server-created proposal is required." }, 400)
-  const { data: proposal, error: proposalError } = await admin.from("email_approval_proposals").select("id,kind,source_key,status,payload_hash").eq("id", proposalId).eq("household_id", householdId).maybeSingle()
-  if (proposalError || !proposal) return reply({ message: "Email proposal not found." }, 404)
-  if (proposal.kind !== kind) return reply({ message: "Email proposal type does not match." }, 409)
-
-  if (action === "reject") {
-    const { data: rejected, error } = await admin.from("email_approval_proposals").update({ status: "rejected", rejected_by: user.id, rejected_at: new Date().toISOString() }).eq("id", proposalId).eq("household_id", householdId).in("status", ["pending", "approved"]).select("id").maybeSingle()
-    if (error || !rejected) return reply({ message: "This proposal can no longer be rejected." }, 409)
-    return reply({ status: "rejected" })
+  if (!proposal) return reply({ message: "Email proposal not found." }, 404)
+  if (proposal.source_key !== sourceKey || (kind === "chore_reminder" && proposal.source_fingerprint !== sourceFingerprint)) {
+    return reply({ message: "The source assignment changed. Reject this proposal and prepare a fresh reminder." }, 409)
   }
-
-  if (proposal.source_key !== sourceKey) return reply({ message: "The source assignments changed. Prepare a new email preview." }, 409)
+  if (action === "resume") {
+    const prior = previousDelivery ? { status: previousDelivery.status, failure_confirmed: previousDelivery.failure_confirmed,
+      requires_confirmation: previousDelivery.status === "failed" && !previousDelivery.failure_confirmed,
+      error_message: previousDelivery.error_message } : null
+    return reply({ proposal_id: proposalId, recipients, subject: proposal.subject, message: proposal.message,
+      kind, status: proposal.status, previous_delivery: prior })
+  }
+  if (action === "save") {
+    const { data: saved, error } = await admin.from("email_approval_proposals").update({
+      status: "pending", recipient_ids: recipientIds, recipients, subject, message, payload_hash: payloadHash,
+      approved_by: null, approved_at: null,
+    }).eq("id", proposalId).eq("household_id", householdId)
+      .in("status", isAdmin ? ["draft", "pending", "approved", "failed"] : ["draft", "pending"]).select("id").maybeSingle()
+    if (error || !saved) return reply({ message: "This reminder can no longer be edited." }, 409)
+    return reply({ status: "pending", proposal_id: proposalId })
+  }
 
   if (action === "approve") {
-    if (!canApproveProposal(proposal.status)) return reply({ message: "This proposal is rejected, already sent, or has an uncertain delivery status and cannot be approved again." }, 409)
+    if (!canApproveProposal(proposal.status) && !(kind === "chore_reminder" && proposal.status === "draft" && proposal.created_by === user.id)) {
+      return reply({ message: "This proposal is rejected, already sent, or has an uncertain delivery status and cannot be approved again." }, 409)
+    }
     if (previousDelivery?.status === "sent") return reply({ message: "An email for these assignments was already delivered. Duplicate delivery is blocked." }, 409)
     if (previousDelivery?.status === "sending") return reply({ message: "A previous delivery is still in progress or its result is uncertain. It cannot be approved for retry." }, 409)
     if (previousDelivery?.status === "failed" && !previousDelivery.failure_confirmed) {
@@ -126,7 +203,8 @@ Deno.serve(async (req) => {
     const { data: approved, error } = await admin.from("email_approval_proposals").update({
       status: "approved", recipient_ids: recipientIds, recipients, subject, message,
       payload_hash: payloadHash, approved_by: user.id, approved_at: new Date().toISOString(),
-    }).eq("id", proposalId).eq("household_id", householdId).in("status", ["pending", "approved", "failed"]).select("id").maybeSingle()
+    }).eq("id", proposalId).eq("household_id", householdId)
+      .in("status", kind === "chore_reminder" ? ["draft", "pending", "approved", "failed"] : ["pending", "approved", "failed"]).select("id").maybeSingle()
     if (error || !approved) return reply({ message: "This proposal is rejected or can no longer be approved." }, 409)
     return reply({ status: "approved", proposal_id: proposalId })
   }
