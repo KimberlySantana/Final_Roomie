@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 export function Icon({ name, size = 20 }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
   const icons = {
@@ -25,8 +27,9 @@ export function Brand() {
   return <div className="brand" aria-label="Roomie home"><span className="brand-mark"><span>R</span></span><span className="brand-name">Roomie</span></div>
 }
 
-export function Avatar({ initials, color = 'purple', small = false }) {
-  return <span className={`avatar avatar-${color} ${small ? 'avatar-small' : ''}`}>{initials}</span>
+export function Avatar({ initials, color = 'purple', small = false, photoUrl = null }) {
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState(null)
+  return <span className={`avatar avatar-${color} ${small ? 'avatar-small' : ''}`}><span className="avatar-initials">{initials}</span>{photoUrl && failedPhotoUrl !== photoUrl && <img src={photoUrl} alt="" onError={() => setFailedPhotoUrl(photoUrl)} />}</span>
 }
 
 export function PageHeader({ eyebrow, title, description, action, onAction }) {
