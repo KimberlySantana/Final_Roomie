@@ -3,6 +3,7 @@ import App from './App.jsx'
 import { AuthScreen, HouseholdSetup, LoadingScreen } from './components/AuthScreen.jsx'
 import { supabase } from './lib/supabaseClient.js'
 import { addDays, buildLiveNotifications, createHousehold, deliverRoomieEmail, generatePlan, joinHousehold, loadHouseholdData, loadMemberships, syncAvailability, syncChores, syncPlan, syncPreferences, toDateString } from './data/liveData.js'
+import { downloadProfilePhoto, removeProfilePhoto, uploadProfilePhoto } from './services/profilePhotos.js'
 
 const householdStorageKey = 'roomie.activeHousehold'
 
@@ -14,6 +15,8 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
   const [loadError, setLoadError] = useState('')
   const [status, setStatus] = useState(null)
   const [generation, setGeneration] = useState({ running: false })
+  const [profilePhotoUrls, setProfilePhotoUrls] = useState({})
+  const [profilePhotoVersion, setProfilePhotoVersion] = useState(0)
   const queue = useRef(Promise.resolve())
 
   const reload = useCallback(async () => {
@@ -26,6 +29,34 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
   }, [householdId, userId, asOfDate])
 
   useEffect(() => { reload() }, [reload])
+
+  const memberIdsKey = data?.household.members.map((member) => member.id).join(',') || ''
+  useEffect(() => {
+    if (!memberIdsKey) return undefined
+    let active = true
+    const objectUrls = []
+    const memberIds = memberIdsKey.split(',')
+    Promise.all(memberIds.map(async (memberId) => {
+      try {
+        const blob = await downloadProfilePhoto(supabase, memberId)
+        if (!blob) return [memberId, null]
+        const url = URL.createObjectURL(blob)
+        objectUrls.push(url)
+        return [memberId, url]
+      } catch {
+        // Keep the initials avatar available if storage is not configured or
+        // a photo cannot be read; storage access remains enforced by RLS.
+        return [memberId, null]
+      }
+    })).then((entries) => {
+      if (active) setProfilePhotoUrls(Object.fromEntries(entries.filter(([, url]) => url)))
+      else objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    })
+    return () => {
+      active = false
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [memberIdsKey, profilePhotoVersion])
 
   // Writes run one at a time; after each one the screen reloads from the
   // database, so what you see is always what was saved.
@@ -55,10 +86,13 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
   if (!data) return <LoadingScreen />
 
   const isAdmin = data.user.dbRole === 'owner' || data.user.dbRole === 'admin'
+  const membersWithPhotos = data.household.members.map((member) => ({ ...member, photoUrl: profilePhotoUrls[member.id] || null }))
+  const householdWithPhotos = { ...data.household, members: membersWithPhotos }
+  const userWithPhoto = { ...data.user, photoUrl: profilePhotoUrls[data.user.id] || null }
   return <App
     key={householdId}
-    user={data.user}
-    household={data.household}
+    user={userWithPhoto}
+    household={householdWithPhotos}
     chores={data.chores}
     preferences={data.preferences}
     availability={data.availability}
@@ -77,6 +111,14 @@ function LiveApp({ session, household: membership, memberships, onSelectHousehol
       notificationStorageKey: `roomie.readNotifications.${userId}.${householdId}`,
       buildNotifications: buildLiveNotifications,
       onSignOut,
+      onUploadProfilePhoto: async (file) => {
+        await uploadProfilePhoto(supabase, userId, file)
+        setProfilePhotoVersion((version) => version + 1)
+      },
+      onRemoveProfilePhoto: async () => {
+        await removeProfilePhoto(supabase, userId)
+        setProfilePhotoVersion((version) => version + 1)
+      },
       onChoresChange: (previous, next) => persist(() => syncChores(supabase, context, previous, next)),
       onPreferencesChange: (previous, next) => persist(() => syncPreferences(supabase, context, previous, next)),
       onAvailabilityChange: (previous, next) => persist(() => syncAvailability(supabase, context, previous, next, data.availabilityRows)),
